@@ -98,6 +98,7 @@ fun RockzzAppRoot(
     val availableProfiles by mainViewModel.availableProfiles.collectAsStateWithLifecycle()
     val ytPlaylists by mainViewModel.ytPlaylists.collectAsStateWithLifecycle()
     val isLoadingYtPlaylists by mainViewModel.isLoadingYtPlaylists.collectAsStateWithLifecycle()
+    val lyricsState by mainViewModel.lyricsState.collectAsStateWithLifecycle()
 
     val likedIds = remember(likedTracks) { likedTracks.map { it.id }.toSet() }
     var showNowPlaying by remember { mutableStateOf(false) }
@@ -266,6 +267,7 @@ fun RockzzAppRoot(
                         likedTrackIds = likedIds,
                         onBack = { navController.popBackStack() },
                         onRetry = collectionViewModel::load,
+                        onOpenCollection = { openCollection(it.id) },
                         onPlayTrack = mainViewModel::playTrack,
                         onToggleLike = mainViewModel::toggleLike,
                         onPlayNext = mainViewModel::playNext,
@@ -282,6 +284,7 @@ fun RockzzAppRoot(
         ) {
             NowPlayingScreen(
                 playbackState = playbackState,
+                lyricsState = lyricsState,
                 ambientColors = ambientColors,
                 likedTrackIds = likedIds,
                 onClose = { showNowPlaying = false },
@@ -292,6 +295,7 @@ fun RockzzAppRoot(
                 onToggleShuffle = mainViewModel::toggleShuffle,
                 onCycleRepeat = mainViewModel::cycleRepeatMode,
                 onToggleLike = mainViewModel::toggleLike,
+                onRetryLyrics = mainViewModel::retryLyrics,
                 onOpenEqualizer = {
                     showNowPlaying = false
                     navigateToTopLevel(TopLevelRoute.EQUALIZER.route)
@@ -330,7 +334,8 @@ private fun LiquidBottomDock(
             .liquidGlass(
                 shape = RoundedCornerShape(30.dp),
                 accent = accentColor,
-                fillAlpha = 0.72f
+                secondaryAccent = MaterialTheme.colorScheme.tertiary,
+                fillAlpha = 0.80f
             )
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -348,12 +353,13 @@ private fun LiquidBottomDock(
                                 .background(
                                     Brush.horizontalGradient(
                                         listOf(
-                                            accentColor.copy(alpha = 0.34f),
-                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)
+                                            accentColor.copy(alpha = 0.45f),
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.40f),
+                                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.30f)
                                         )
                                     )
                                 )
-                                .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape)
                         } else {
                             Modifier
                         }
@@ -369,7 +375,7 @@ private fun LiquidBottomDock(
                 Icon(
                     imageVector = tab.icon,
                     contentDescription = tab.label,
-                    tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (selected) Color.White else Color.White.copy(alpha = 0.84f),
                     modifier = Modifier.size(22.dp)
                 )
                 AnimatedVisibility(visible = selected) {

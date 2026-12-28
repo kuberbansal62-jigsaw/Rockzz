@@ -208,7 +208,7 @@ class PlaybackController @Inject constructor(
                         }
                     }
                 }
-                delay(400L)
+                delay(150L)
             }
         }
     }

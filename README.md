@@ -3,8 +3,9 @@
 **Rockzz** is a native Android music player built with **Kotlin**, **Jetpack Compose**, **Media3 (ExoPlayer)**, **YouTube Music (InnerTube)** integration, and a **built-in hardware Equalizer**.
 
 ## Features
-- **Liquid Glass Interface:** Dynamic artwork-tinted fluid mesh background, translucent frosted glass cards, floating pill MiniPlayer and navigation dock, blurred backdrop headers, and animated equalizer curves.
-- **YouTube Music Integration (InnerTube + Multi-Profile Sign-In):** Browse home recommendations, sign in with your YouTube Music profile (including Brand Account switching via local WebView cookies) to sync personalized Home feeds & playlists, search songs/albums/playlists, and stream audio directly via Media3.
+- **Iridescent Liquid Glass Interface:** Multi-color prism Liquid Glass cards and borders, high-contrast crisp icons, dynamic artwork-tinted 4-orb fluid mesh background, floating pill MiniPlayer and navigation dock, blurred backdrop headers, and animated equalizer curves.
+- **Glowy Synced Lyrics:** Real-time time-synced lyrics powered by LRCLIB with YouTube Music fallback, glowing active-line highlight, smooth auto-scroll, edge fade mask, and tap-to-seek.
+- **YouTube Music Integration (InnerTube + Multi-Profile Sign-In):** Browse home recommendations, sign in with your YouTube Music profile (including Brand Account switching via local WebView cookies) to sync personalized Home feeds & playlists, search songs/artists/albums/playlists, explore full Artist profile pages (Top Songs, Albums, Singles & Related Artists), and stream audio directly via Media3.
 - **Built-in Equalizer & Audio Effects:** Multi-band frequency faders attached to Media3's `audioSessionId`, presets (`Flat`, `Bass Boost`, `Rock`, `Pop`, `Jazz`, `Classical`, `Electronic`, `Custom`), Bass Boost, and 3D Virtualizer with persistent settings.
 - **Background Playback & Media Controls:** Powered by `MediaSessionService` for lock-screen controls, notification playback controls, Bluetooth headset buttons, and queue management.
 - **Personal Library:** Save Liked Songs and jump back into Recently Played tracks locally via Jetpack DataStore.

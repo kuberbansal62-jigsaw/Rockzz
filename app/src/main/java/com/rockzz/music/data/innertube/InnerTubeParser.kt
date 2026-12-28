@@ -103,7 +103,13 @@ object InnerTubeParser {
             ?: return SearchResults()
 
         for (section in sectionContents) {
-            val shelf = section.obj()?.obj("musicShelfRenderer") ?: continue
+            val sectionObj = section.obj() ?: continue
+
+            sectionObj.obj("musicCardShelfRenderer")?.let { card ->
+                parseCardShelfAsResult(card, tracks, collections)
+            }
+
+            val shelf = sectionObj.obj("musicShelfRenderer") ?: continue
             for (content in shelf.arr("contents").orEmpty()) {
                 val renderer = content.obj()?.obj("musicResponsiveListItemRenderer") ?: continue
                 val track = parseResponsiveItemAsTrack(renderer)
@@ -115,23 +121,76 @@ object InnerTubeParser {
             }
         }
 
-        return SearchResults(tracks = tracks, collections = collections)
+        return SearchResults(
+            tracks = tracks.distinctBy { it.id },
+            collections = collections.distinctBy { it.id }
+        )
+    }
+
+    private fun parseCardShelfAsResult(
+        card: JsonObject,
+        tracks: MutableList<Track>,
+        collections: MutableList<MediaCollection>
+    ) {
+        val titleObj = card.obj("title")
+        val title = titleObj?.textValue().orEmpty()
+        if (title.isBlank()) return
+        val subtitle = card.obj("subtitle")?.textValue().orEmpty()
+        val thumb = card.obj("thumbnail")?.extractThumbnail().orEmpty()
+
+        val navEndpoint = card.obj("onTap")
+            ?: titleObj?.arr("runs")?.firstOrNull()?.obj()?.obj("navigationEndpoint")
+        val videoId = navEndpoint?.obj("watchEndpoint")?.str("videoId")
+        if (!videoId.isNullOrBlank()) {
+            tracks.add(
+                Track(
+                    id = videoId,
+                    title = title,
+                    artist = subtitle.ifBlank { "Unknown Artist" },
+                    thumbnailUrl = thumb
+                )
+            )
+            return
+        }
+
+        val browseEndpoint = navEndpoint?.obj("browseEndpoint") ?: return
+        val browseId = browseEndpoint.str("browseId") ?: return
+        val type = resolveCollectionType(browseId, subtitle, browseEndpoint)
+        collections.add(
+            MediaCollection(
+                id = browseId,
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumb,
+                type = type
+            )
+        )
     }
 
     fun parseCollectionDetail(browseId: String, root: JsonObject): CollectionDetail {
         val twoColumn = root.obj("contents")?.obj("twoColumnBrowseResultsRenderer")
+        val immersiveHeader = root.obj("header")?.obj("musicImmersiveHeaderRenderer")
+        val visualHeader = root.obj("header")?.obj("musicVisualHeaderRenderer")
         val headerObj = twoColumn
             ?.arr("tabs")?.firstOrNull()?.obj()
             ?.obj("tabRenderer")?.obj("content")
             ?.obj("sectionListRenderer")?.arr("contents")?.firstOrNull()?.obj()
             ?.obj("musicResponsiveHeaderRenderer")
+            ?: immersiveHeader
+            ?: visualHeader
             ?: root.obj("header")?.obj("musicDetailHeaderRenderer")
 
-        val title = headerObj?.obj("title")?.runsText().orEmpty().ifBlank { "Playlist" }
-        val subtitle = headerObj?.obj("subtitle")?.runsText().orEmpty()
-        val headerThumb = headerObj?.obj("thumbnail")?.extractThumbnail().orEmpty()
+        val isArtist = immersiveHeader != null || visualHeader != null || browseId.startsWith("UC")
+        val title = headerObj?.obj("title")?.textValue().orEmpty().ifBlank { "Playlist" }
+        val subtitle = headerObj?.obj("monthlyListenerCount")?.textValue()
+            ?.takeIf { it.isNotBlank() }
+            ?: headerObj?.obj("subtitle")?.textValue().orEmpty()
+        val headerThumb = headerObj?.obj("foregroundThumbnail")?.extractThumbnail()
+            ?.takeIf { it.isNotBlank() }
+            ?: headerObj?.obj("thumbnail")?.extractThumbnail().orEmpty()
 
         val tracks = mutableListOf<Track>()
+        val extraSections = mutableListOf<HomeSection>()
         val secondaryContents = twoColumn
             ?.obj("secondaryContents")
             ?.obj("sectionListRenderer")
@@ -145,14 +204,49 @@ object InnerTubeParser {
 
         for (section in secondaryContents) {
             val sectionObj = section.obj() ?: continue
+
+            sectionObj.obj("musicCarouselShelfRenderer")?.let { carousel ->
+                val sectionTitle = carousel.obj("header")
+                    ?.obj("musicCarouselShelfBasicHeaderRenderer")
+                    ?.obj("title")
+                    ?.textValue()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "More"
+                val sectionTracks = mutableListOf<Track>()
+                val sectionCollections = mutableListOf<MediaCollection>()
+                for (content in carousel.arr("contents").orEmpty()) {
+                    val renderer = content.obj()?.obj("musicTwoRowItemRenderer") ?: continue
+                    val watchId = renderer.obj("navigationEndpoint")
+                        ?.obj("watchEndpoint")
+                        ?.str("videoId")
+                    if (!watchId.isNullOrBlank()) {
+                        parseTwoRowAsTrack(renderer, watchId)?.let(sectionTracks::add)
+                    } else {
+                        parseTwoRowAsCollection(renderer)?.let(sectionCollections::add)
+                    }
+                }
+                if (sectionTracks.isNotEmpty() || sectionCollections.isNotEmpty()) {
+                    extraSections.add(
+                        HomeSection(
+                            title = sectionTitle,
+                            tracks = sectionTracks,
+                            collections = sectionCollections
+                        )
+                    )
+                }
+            }
+
             val items = sectionObj.obj("musicPlaylistShelfRenderer")?.arr("contents")
                 ?: sectionObj.obj("musicShelfRenderer")?.arr("contents")
                 ?: continue
 
             for (item in items) {
                 val renderer = item.obj()?.obj("musicResponsiveListItemRenderer") ?: continue
-                parseResponsiveItemAsTrack(renderer, fallbackThumbnail = headerThumb, fallbackAlbum = title)
-                    ?.let(tracks::add)
+                parseResponsiveItemAsTrack(
+                    renderer,
+                    fallbackThumbnail = headerThumb,
+                    fallbackAlbum = if (isArtist) null else title
+                )?.let(tracks::add)
             }
         }
 
@@ -161,7 +255,9 @@ object InnerTubeParser {
             title = title,
             subtitle = subtitle,
             thumbnailUrl = headerThumb.ifBlank { tracks.firstOrNull()?.thumbnailUrl.orEmpty() },
-            tracks = tracks
+            tracks = tracks,
+            sections = extraSections,
+            isArtist = isArtist
         )
     }
 
@@ -437,11 +533,7 @@ object InnerTubeParser {
             ?.obj("musicResponsiveListItemFlexColumnRenderer")
             ?.obj("text")?.runsText().orEmpty()
         val thumb = renderer.obj("thumbnail")?.extractThumbnail().orEmpty()
-        val type = when {
-            browseId.startsWith("MPRE") || subtitle.contains("Album", ignoreCase = true) -> CollectionType.ALBUM
-            browseId.startsWith("UC") -> CollectionType.ARTIST
-            else -> CollectionType.PLAYLIST
-        }
+        val type = resolveCollectionType(browseId, subtitle, nav)
 
         return MediaCollection(
             id = browseId,
@@ -470,19 +562,13 @@ object InnerTubeParser {
     }
 
     private fun parseTwoRowAsCollection(renderer: JsonObject): MediaCollection? {
-        val browseId = renderer.obj("navigationEndpoint")
-            ?.obj("browseEndpoint")
-            ?.str("browseId")
-            ?: return null
-        val title = renderer.obj("title")?.runsText().orEmpty()
+        val browseEndpoint = renderer.obj("navigationEndpoint")?.obj("browseEndpoint") ?: return null
+        val browseId = browseEndpoint.str("browseId") ?: return null
+        val title = renderer.obj("title")?.textValue().orEmpty()
         if (title.isBlank()) return null
-        val subtitle = renderer.obj("subtitle")?.runsText().orEmpty()
+        val subtitle = renderer.obj("subtitle")?.textValue().orEmpty()
         val thumb = renderer.obj("thumbnailRenderer")?.extractThumbnail().orEmpty()
-        val type = when {
-            browseId.startsWith("MPRE") || subtitle.contains("Album", ignoreCase = true) -> CollectionType.ALBUM
-            browseId.startsWith("UC") -> CollectionType.ARTIST
-            else -> CollectionType.PLAYLIST
-        }
+        val type = resolveCollectionType(browseId, subtitle, browseEndpoint)
         return MediaCollection(
             id = browseId,
             title = title,
@@ -490,6 +576,23 @@ object InnerTubeParser {
             thumbnailUrl = thumb,
             type = type
         )
+    }
+
+    private fun resolveCollectionType(
+        browseId: String,
+        subtitle: String,
+        browseEndpoint: JsonObject
+    ): CollectionType {
+        val pageType = browseEndpoint.obj("browseEndpointContextSupportedConfigs")
+            ?.obj("browseEndpointContextMusicConfig")
+            ?.str("pageType")
+        return when {
+            pageType == "MUSIC_PAGE_TYPE_ARTIST" || browseId.startsWith("UC") ||
+                subtitle.startsWith("Artist", ignoreCase = true) -> CollectionType.ARTIST
+            pageType == "MUSIC_PAGE_TYPE_ALBUM" || browseId.startsWith("MPRE") ||
+                subtitle.contains("Album", ignoreCase = true) -> CollectionType.ALBUM
+            else -> CollectionType.PLAYLIST
+        }
     }
 
     internal fun parseDurationMs(text: String): Long {

@@ -36,13 +36,17 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.rockzz.music.domain.model.CollectionType
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.SearchFilter
 import com.rockzz.music.domain.model.Track
+import com.rockzz.music.ui.components.ArtistRow
 import com.rockzz.music.ui.components.CollectionCard
 import com.rockzz.music.ui.components.TrackRow
 import com.rockzz.music.ui.theme.LiquidFilterPill
 import com.rockzz.music.ui.theme.LiquidGlassCard
+import com.rockzz.music.ui.theme.LiquidPrismPalette
+import com.rockzz.music.ui.theme.RockzzTertiary
 import com.rockzz.music.ui.theme.liquidGlass
 import com.rockzz.music.ui.viewmodel.SearchUiState
 
@@ -86,14 +90,19 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
-                .liquidGlass(shape = CircleShape, fillAlpha = 0.62f)
+                .liquidGlass(
+                    shape = CircleShape,
+                    accent = RockzzTertiary,
+                    secondaryAccent = MaterialTheme.colorScheme.secondary,
+                    fillAlpha = 0.70f
+                )
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = RockzzTertiary
             )
             Spacer(Modifier.width(10.dp))
             Box(modifier = Modifier.weight(1f)) {
@@ -122,7 +131,11 @@ fun SearchScreen(
             }
             if (uiState.query.isNotEmpty()) {
                 IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Rounded.Clear, contentDescription = "Clear query")
+                    Icon(
+                        Icons.Rounded.Clear,
+                        contentDescription = "Clear query",
+                        tint = Color.White
+                    )
                 }
             }
         }
@@ -185,10 +198,11 @@ fun SearchScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        QUICK_SEARCH_MOODS.forEach { mood ->
+                        QUICK_SEARCH_MOODS.forEachIndexed { idx, mood ->
                             LiquidFilterPill(
                                 label = mood,
                                 selected = false,
+                                accentColor = LiquidPrismPalette[idx % LiquidPrismPalette.size],
                                 onClick = {
                                     onQueryChange(mood)
                                     keyboard?.hide()
@@ -215,11 +229,46 @@ fun SearchScreen(
             }
 
             else -> {
+                val artists = uiState.results.collections.filter { it.type == CollectionType.ARTIST }
+                val albumsAndPlaylists = uiState.results.collections.filter { it.type != CollectionType.ARTIST }
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 190.dp)
                 ) {
-                    if (uiState.results.collections.isNotEmpty()) {
+                    if (artists.isNotEmpty()) {
+                        item(key = "artists_title") {
+                            Text(
+                                text = "Artists",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                        if (uiState.filter == SearchFilter.ARTISTS) {
+                            items(artists, key = { "artist_row_${it.id}" }) { artist ->
+                                ArtistRow(
+                                    artist = artist,
+                                    onClick = { onOpenCollection(artist) }
+                                )
+                            }
+                        } else {
+                            item(key = "artists_row") {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(artists, key = { "artist_card_${it.id}" }) { artist ->
+                                        CollectionCard(
+                                            collection = artist,
+                                            onClick = { onOpenCollection(artist) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (albumsAndPlaylists.isNotEmpty()) {
                         item(key = "collections_title") {
                             Text(
                                 text = "Albums & Playlists",
@@ -232,7 +281,7 @@ fun SearchScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(uiState.results.collections, key = { it.id }) { collection ->
+                                items(albumsAndPlaylists, key = { it.id }) { collection ->
                                     CollectionCard(
                                         collection = collection,
                                         onClick = { onOpenCollection(collection) }

@@ -41,6 +41,7 @@ data class SearchResults(
 enum class SearchFilter(val label: String, val params: String?) {
     ALL("All", null),
     SONGS("Songs", "EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D"),
+    ARTISTS("Artists", "EgWKAQIgAWoKEAMQBBAJEAoQBQ%3D%3D"),
     ALBUMS("Albums", "EgWKAQIYAWoKEAMQBBAJEAoQBQ%3D%3D"),
     PLAYLISTS("Playlists", "EgWKAQIoAWoKEAMQBBAJEAoQBQ%3D%3D")
 }
@@ -50,7 +51,9 @@ data class CollectionDetail(
     val title: String,
     val subtitle: String,
     val thumbnailUrl: String,
-    val tracks: List<Track>
+    val tracks: List<Track>,
+    val sections: List<HomeSection> = emptyList(),
+    val isArtist: Boolean = false
 )
 
 data class StreamInfo(
@@ -80,4 +83,15 @@ data class YouTubeProfileOption(
     val avatarUrl: String,
     val pageId: String,
     val isSelected: Boolean
+)
+
+data class LyricLine(
+    val timeMs: Long,
+    val text: String
+)
+
+data class LyricsResult(
+    val lines: List<LyricLine> = emptyList(),
+    val isSynced: Boolean = false,
+    val source: String = ""
 )

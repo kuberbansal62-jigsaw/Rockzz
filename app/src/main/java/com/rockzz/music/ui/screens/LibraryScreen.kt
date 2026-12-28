@@ -56,6 +56,8 @@ import com.rockzz.music.ui.components.ArtworkImage
 import com.rockzz.music.ui.components.TrackRow
 import com.rockzz.music.ui.theme.LiquidFilterPill
 import com.rockzz.music.ui.theme.LiquidGlassCard
+import com.rockzz.music.ui.theme.RockzzMint
+import com.rockzz.music.ui.theme.RockzzTertiary
 import com.rockzz.music.ui.theme.liquidGlass
 
 @Composable
@@ -94,7 +96,10 @@ fun LibraryScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
-            cornerRadius = 20.dp
+            cornerRadius = 20.dp,
+            accent = RockzzMint,
+            secondaryAccent = RockzzTertiary,
+            fillAlpha = 0.66f
         ) {
             Row(
                 modifier = Modifier
@@ -232,7 +237,11 @@ fun LibraryScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 IconButton(onClick = onRefreshYtPlaylists) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh playlists")
+                                    Icon(
+                                        Icons.Rounded.Refresh,
+                                        contentDescription = "Refresh playlists",
+                                        tint = Color.White
+                                    )
                                 }
                             }
                         }

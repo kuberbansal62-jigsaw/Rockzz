@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -154,45 +156,63 @@ fun LiquidMeshBackground(
         drawRect(color = RockzzBg)
 
         val orb1Center = Offset(
-            x = size.width * (0.22f + 0.10f * cos(phase)),
+            x = size.width * (0.18f + 0.11f * cos(phase)),
             y = size.height * (0.14f + 0.06f * sin(phase))
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(primaryGlow.copy(alpha = 0.34f), Color.Transparent),
                 center = orb1Center,
-                radius = size.width * 0.78f
+                radius = size.width * 0.72f
             ),
-            radius = size.width * 0.78f,
+            radius = size.width * 0.72f,
             center = orb1Center
         )
 
         val orb2Center = Offset(
-            x = size.width * (0.82f + 0.10f * sin(phase * 0.8f)),
-            y = size.height * (0.38f + 0.08f * cos(phase * 0.8f))
+            x = size.width * (0.85f + 0.09f * sin(phase * 0.8f)),
+            y = size.height * (0.28f + 0.08f * cos(phase * 0.8f))
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(secondaryGlow.copy(alpha = 0.28f), Color.Transparent),
+                colors = listOf(RockzzTertiary.copy(alpha = 0.25f), Color.Transparent),
                 center = orb2Center,
-                radius = size.width * 0.72f
+                radius = size.width * 0.65f
             ),
-            radius = size.width * 0.72f,
+            radius = size.width * 0.65f,
             center = orb2Center
         )
 
         val orb3Center = Offset(
-            x = size.width * (0.45f + 0.12f * sin(phase + 1.4f)),
-            y = size.height * (0.86f + 0.05f * cos(phase + 1.4f))
+            x = size.width * (0.22f + 0.10f * sin(phase + 2.1f)),
+            y = size.height * (0.62f + 0.07f * cos(phase + 2.1f))
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(RockzzTertiary.copy(alpha = 0.14f), Color.Transparent),
+                colors = listOf(secondaryGlow.copy(alpha = 0.28f), Color.Transparent),
                 center = orb3Center,
-                radius = size.width * 0.65f
+                radius = size.width * 0.68f
             ),
-            radius = size.width * 0.65f,
+            radius = size.width * 0.68f,
             center = orb3Center
+        )
+
+        val orb4Center = Offset(
+            x = size.width * (0.78f + 0.10f * cos(phase + 1.1f)),
+            y = size.height * (0.84f + 0.05f * sin(phase + 1.1f))
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    RockzzAmber.copy(alpha = 0.16f),
+                    RockzzMint.copy(alpha = 0.10f),
+                    Color.Transparent
+                ),
+                center = orb4Center,
+                radius = size.width * 0.62f
+            ),
+            radius = size.width * 0.62f,
+            center = orb4Center
         )
     }
 }
@@ -200,7 +220,8 @@ fun LiquidMeshBackground(
 fun Modifier.liquidGlass(
     shape: Shape = RoundedCornerShape(22.dp),
     accent: Color = RockzzPrimary,
-    fillAlpha: Float = 0.56f,
+    secondaryAccent: Color = RockzzTertiary,
+    fillAlpha: Float = 0.60f,
     borderWidth: Dp = 1.dp
 ): Modifier = composed {
     this
@@ -208,8 +229,8 @@ fun Modifier.liquidGlass(
         .background(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF1F273D).copy(alpha = fillAlpha),
-                    Color(0xFF0E1320).copy(alpha = (fillAlpha + 0.14f).coerceAtMost(0.88f))
+                    Color(0xFF232C46).copy(alpha = fillAlpha),
+                    Color(0xFF101524).copy(alpha = (fillAlpha + 0.16f).coerceAtMost(0.90f))
                 )
             ),
             shape = shape
@@ -217,9 +238,10 @@ fun Modifier.liquidGlass(
         .background(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.11f),
-                    Color.Transparent,
-                    accent.copy(alpha = 0.08f)
+                    Color.White.copy(alpha = 0.13f),
+                    secondaryAccent.copy(alpha = 0.09f),
+                    accent.copy(alpha = 0.11f),
+                    RockzzSecondary.copy(alpha = 0.07f)
                 )
             ),
             shape = shape
@@ -229,9 +251,10 @@ fun Modifier.liquidGlass(
                 width = borderWidth,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.34f),
-                        Color.White.copy(alpha = 0.07f),
-                        accent.copy(alpha = 0.28f)
+                        Color.White.copy(alpha = 0.44f),
+                        secondaryAccent.copy(alpha = 0.40f),
+                        accent.copy(alpha = 0.36f),
+                        RockzzAmber.copy(alpha = 0.24f)
                     )
                 )
             ),
@@ -244,14 +267,22 @@ fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 22.dp,
     accent: Color = MaterialTheme.colorScheme.primary,
-    fillAlpha: Float = 0.58f,
+    secondaryAccent: Color = RockzzTertiary,
+    fillAlpha: Float = 0.62f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    Box(
-        modifier = modifier.liquidGlass(shape = shape, accent = accent, fillAlpha = fillAlpha),
-        content = content
-    )
+    CompositionLocalProvider(LocalContentColor provides RockzzTextPrimary) {
+        Box(
+            modifier = modifier.liquidGlass(
+                shape = shape,
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                fillAlpha = fillAlpha
+            ),
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -259,30 +290,33 @@ fun LiquidFilterPill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    accentColor: Color = RockzzTertiary,
     modifier: Modifier = Modifier
 ) {
     val shape = CircleShape
-    val accent = MaterialTheme.colorScheme.primary
+    val primary = MaterialTheme.colorScheme.primary
     Surface(
         modifier = modifier
             .clip(shape)
             .clickable(onClick = onClick),
         shape = shape,
-        color = if (selected) accent.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.06f),
+        color = if (selected) primary.copy(alpha = 0.34f) else Color(0xFF1A2238).copy(alpha = 0.72f),
         border = BorderStroke(
             width = 1.dp,
             brush = if (selected) {
-                Brush.linearGradient(listOf(Color.White.copy(0.48f), accent.copy(0.75f)))
+                Brush.linearGradient(listOf(Color.White.copy(0.65f), accentColor, primary))
             } else {
-                Brush.linearGradient(listOf(Color.White.copy(0.20f), Color.White.copy(0.05f)))
+                Brush.linearGradient(
+                    listOf(Color.White.copy(0.30f), accentColor.copy(0.22f), Color.White.copy(0.10f))
+                )
             }
         )
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else RockzzTextSecondary,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
         )
     }
@@ -310,9 +344,10 @@ fun LiquidShimmerBox(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.04f),
-                        Color.White.copy(alpha = 0.13f),
-                        Color.White.copy(alpha = 0.04f)
+                        Color.White.copy(alpha = 0.05f),
+                        RockzzTertiary.copy(alpha = 0.14f),
+                        RockzzPrimary.copy(alpha = 0.12f),
+                        Color.White.copy(alpha = 0.05f)
                     ),
                     start = Offset(shift * 400f, 0f),
                     end = Offset(shift * 400f + 260f, 220f)
@@ -320,7 +355,7 @@ fun LiquidShimmerBox(
             )
             .border(
                 1.dp,
-                Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.16f),
                 RoundedCornerShape(cornerRadius)
             )
     )
@@ -353,18 +388,19 @@ fun AnimatedAudioBars(
     )
 
     val heights = if (isPlaying) listOf(b1, b2, b3) else listOf(0.35f, 0.55f, 0.35f)
+    val colors = listOf(color, RockzzPrimary, RockzzMint)
     Row(
         modifier = modifier.height(16.dp),
         horizontalArrangement = Arrangement.spacedBy(2.5.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        heights.forEach { frac ->
+        heights.forEachIndexed { idx, frac ->
             Box(
                 modifier = Modifier
                     .width(3.dp)
                     .height((16.dp * frac).coerceAtLeast(4.dp))
                     .clip(CircleShape)
-                    .background(color)
+                    .background(colors[idx % colors.size])
             )
         }
     }

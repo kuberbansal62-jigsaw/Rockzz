@@ -3,7 +3,9 @@ package com.rockzz.music.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rockzz.music.data.MusicRepository
+import com.rockzz.music.data.lyrics.LyricsRepository
 import com.rockzz.music.domain.model.EqualizerState
+import com.rockzz.music.domain.model.LyricsResult
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.domain.model.YouTubeAccount
@@ -17,15 +19,25 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class LyricsUiState(
+    val trackId: String? = null,
+    val isLoading: Boolean = false,
+    val result: LyricsResult = LyricsResult(),
+    val error: String? = null
+)
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val playbackController: PlaybackController,
     private val equalizerManager: EqualizerManager,
-    private val musicRepository: MusicRepository
+    private val musicRepository: MusicRepository,
+    private val lyricsRepository: LyricsRepository
 ) : ViewModel() {
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
@@ -49,6 +61,9 @@ class MainViewModel @Inject constructor(
     private val _isLoadingYtPlaylists = MutableStateFlow(false)
     val isLoadingYtPlaylists: StateFlow<Boolean> = _isLoadingYtPlaylists.asStateFlow()
 
+    private val _lyricsState = MutableStateFlow(LyricsUiState())
+    val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
+
     init {
         viewModelScope.launch {
             musicRepository.account.collectLatest { acc ->
@@ -61,6 +76,44 @@ class MainViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            playbackController.state
+                .map { it.currentTrack }
+                .distinctUntilChangedBy { it?.id }
+                .collectLatest { track ->
+                    if (track == null) {
+                        _lyricsState.value = LyricsUiState()
+                    } else {
+                        loadLyricsForTrack(track)
+                    }
+                }
+        }
+    }
+
+    fun retryLyrics() {
+        val track = playbackState.value.currentTrack ?: return
+        viewModelScope.launch {
+            loadLyricsForTrack(track)
+        }
+    }
+
+    private suspend fun loadLyricsForTrack(track: Track) {
+        _lyricsState.value = LyricsUiState(trackId = track.id, isLoading = true)
+        lyricsRepository.getLyrics(track)
+            .onSuccess { res ->
+                _lyricsState.value = LyricsUiState(
+                    trackId = track.id,
+                    isLoading = false,
+                    result = res
+                )
+            }
+            .onFailure { err ->
+                _lyricsState.value = LyricsUiState(
+                    trackId = track.id,
+                    isLoading = false,
+                    error = err.message ?: "Unable to fetch lyrics"
+                )
+            }
     }
 
     fun signInWithCookie(cookie: String, pageId: String = "", onComplete: () -> Unit) {

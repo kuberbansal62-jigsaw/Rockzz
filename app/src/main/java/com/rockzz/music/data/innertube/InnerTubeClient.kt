@@ -4,6 +4,8 @@ import com.rockzz.music.data.local.AccountPreferences
 import com.rockzz.music.domain.model.CollectionDetail
 import com.rockzz.music.domain.model.CollectionType
 import com.rockzz.music.domain.model.HomeSection
+import com.rockzz.music.domain.model.LyricLine
+import com.rockzz.music.domain.model.LyricsResult
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.SearchFilter
 import com.rockzz.music.domain.model.SearchResults
@@ -22,10 +24,13 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
@@ -199,6 +204,95 @@ class InnerTubeClient @Inject constructor(
             parsed
         } else {
             listOf(likedMusic) + parsed
+        }
+    }
+
+    suspend fun fetchYouTubeLyrics(videoId: String): Result<LyricsResult> = runCatching {
+        val auth = currentMusicAuth()
+        val nextBody = buildJsonObject {
+            putContext(webRemix, pageId = auth.pageId)
+            put("videoId", videoId)
+        }
+        val nextRoot = postJson("${webRemix.host}/next?prettyPrint=false", webRemix, nextBody, auth)
+        val browseId = findLyricsBrowseId(nextRoot)
+            ?: return@runCatching LyricsResult()
+
+        val browseBody = buildJsonObject {
+            putContext(webRemix, pageId = auth.pageId)
+            put("browseId", browseId)
+        }
+        val browseRoot = postJson("${webRemix.host}/browse?prettyPrint=false", webRemix, browseBody, auth)
+        parseYouTubeLyricsBrowse(browseRoot)
+    }
+
+    private fun findLyricsBrowseId(root: JsonObject): String? {
+        val tabs = ((root["contents"] as? JsonObject)
+            ?.get("singleColumnMusicWatchNextResultsRenderer") as? JsonObject)
+            ?.let { it["tabbedRenderer"] as? JsonObject }
+            ?.let { it["watchNextTabbedResultsRenderer"] as? JsonObject }
+            ?.get("tabs") as? JsonArray
+            ?: return null
+
+        for (tab in tabs) {
+            val renderer = (tab as? JsonObject)?.get("tabRenderer") as? JsonObject ?: continue
+            val endpoint = renderer["endpoint"] as? JsonObject
+            val browseId = (endpoint?.get("browseEndpoint") as? JsonObject)
+                ?.get("browseId")
+                ?.let { (it as? JsonPrimitive)?.contentOrNull }
+            val title = (renderer["title"] as? JsonPrimitive)?.contentOrNull
+            if (!browseId.isNullOrBlank() &&
+                (title.equals("Lyrics", ignoreCase = true) || browseId.startsWith("MPLY"))
+            ) {
+                return browseId
+            }
+        }
+        return null
+    }
+
+    private fun parseYouTubeLyricsBrowse(root: JsonObject): LyricsResult {
+        val timedRenderer = findObjectByKey(root, "musicTimedLyricsRenderer")
+        if (timedRenderer != null) {
+            val timedData = timedRenderer["timedLyricsData"] as? JsonArray
+            val lines = timedData.orEmpty().mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                val text = (obj["lyricLine"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                val startMs = (obj["cueRange"] as? JsonObject)
+                    ?.get("startTimeMilliseconds")
+                    ?.let { (it as? JsonPrimitive)?.longOrNull }
+                    ?: return@mapNotNull null
+                if (text.isBlank()) null else LyricLine(timeMs = startMs, text = text)
+            }
+            if (lines.isNotEmpty()) {
+                return LyricsResult(lines = lines, isSynced = true, source = "YouTube Music")
+            }
+        }
+
+        val descRenderer = findObjectByKey(root, "musicDescriptionShelfRenderer")
+        val runs = (descRenderer?.get("description") as? JsonObject)?.get("runs") as? JsonArray
+        val plain = runs.orEmpty()
+            .mapNotNull { ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull }
+            .joinToString("")
+        val lines = plain.lines()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .map { LyricLine(timeMs = -1L, text = it) }
+        return if (lines.isNotEmpty()) {
+            LyricsResult(lines = lines, isSynced = false, source = "YouTube Music")
+        } else {
+            LyricsResult()
+        }
+    }
+
+    private fun findObjectByKey(element: JsonElement, targetKey: String): JsonObject? {
+        return when (element) {
+            is JsonArray -> element.firstNotNullOfOrNull { findObjectByKey(it, targetKey) }
+            is JsonObject -> {
+                (element[targetKey] as? JsonObject)?.let { return it }
+                element.values.firstNotNullOfOrNull { child ->
+                    if (child is JsonObject || child is JsonArray) findObjectByKey(child, targetKey) else null
+                }
+            }
+            else -> null
         }
     }
 

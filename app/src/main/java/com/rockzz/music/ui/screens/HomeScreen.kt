@@ -56,6 +56,8 @@ import com.rockzz.music.ui.components.CollectionCard
 import com.rockzz.music.ui.components.TrackRow
 import com.rockzz.music.ui.theme.LiquidGlassCard
 import com.rockzz.music.ui.theme.LiquidShimmerBox
+import com.rockzz.music.ui.theme.RockzzMint
+import com.rockzz.music.ui.theme.RockzzTertiary
 import com.rockzz.music.ui.theme.liquidGlass
 import com.rockzz.music.ui.viewmodel.HomeUiState
 
@@ -107,13 +109,19 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .liquidGlass(shape = CircleShape, fillAlpha = 0.55f)
+                        .liquidGlass(
+                            shape = CircleShape,
+                            accent = RockzzTertiary,
+                            secondaryAccent = RockzzMint,
+                            fillAlpha = 0.68f
+                        )
                         .clickable(onClick = onRefresh),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Refresh feed",
+                        tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -146,7 +154,12 @@ fun HomeScreen(
                 } else {
                     Row(
                         modifier = Modifier
-                            .liquidGlass(shape = CircleShape, fillAlpha = 0.58f)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                accent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = RockzzTertiary,
+                                fillAlpha = 0.72f
+                            )
                             .clickable(onClick = onSignInClick)
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -154,14 +167,15 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Rounded.AccountCircle,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = RockzzTertiary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = "Sign in",
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
                         )
                     }
                 }
@@ -313,7 +327,9 @@ private fun HeroLiquidBanner(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clickable(onClick = onPlay),
         cornerRadius = 26.dp,
-        fillAlpha = 0.62f
+        accent = MaterialTheme.colorScheme.primary,
+        secondaryAccent = RockzzTertiary,
+        fillAlpha = 0.68f
     ) {
         Row(
             modifier = Modifier
@@ -358,11 +374,12 @@ private fun HeroLiquidBanner(
                         Brush.linearGradient(
                             listOf(
                                 MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.secondary
+                                MaterialTheme.colorScheme.secondary,
+                                RockzzTertiary
                             )
                         )
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                    .border(1.5.dp, Color.White.copy(alpha = 0.45f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

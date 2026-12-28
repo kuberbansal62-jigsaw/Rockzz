@@ -288,4 +288,89 @@ class InnerTubeParserTest {
         assertEquals("109876543210987654321", profiles[1].pageId)
         assertEquals(false, profiles[1].isSelected)
     }
+
+    @Test
+    fun `parseCollectionDetail extracts artist immersive header and carousels`() {
+        val raw = """
+            {
+              "header": {
+                "musicImmersiveHeaderRenderer": {
+                  "title": { "runs": [{ "text": "Imagine Dragons" }] },
+                  "monthlyListenerCount": { "runs": [{ "text": "546M monthly audience" }] },
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [{ "url": "https://img.example.com/artist.jpg" }]
+                      }
+                    }
+                  }
+                }
+              },
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicShelfRenderer": {
+                                  "title": { "runs": [{ "text": "Top songs" }] },
+                                  "contents": [
+                                    {
+                                      "musicResponsiveListItemRenderer": {
+                                        "playlistItemData": { "videoId": "vid_001" },
+                                        "flexColumns": [
+                                          { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Believer" }] } } },
+                                          { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Imagine Dragons" }, { "text": " • " }, { "text": "3:24" }] } } }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {
+                                    "musicCarouselShelfBasicHeaderRenderer": {
+                                      "title": { "runs": [{ "text": "Albums" }] }
+                                    }
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": { "runs": [{ "text": "Evolve" }] },
+                                        "subtitle": { "runs": [{ "text": "Album • 2017" }] },
+                                        "navigationEndpoint": {
+                                          "browseEndpoint": { "browseId": "MPREb_evolve" }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val root = json.parseToJsonElement(raw).jsonObject
+        val detail = InnerTubeParser.parseCollectionDetail("UC0aXrjVxG5pZr99v77wZdPQ", root)
+
+        assertTrue(detail.isArtist)
+        assertEquals("Imagine Dragons", detail.title)
+        assertEquals("546M monthly audience", detail.subtitle)
+        assertEquals(1, detail.tracks.size)
+        assertEquals("Believer", detail.tracks.first().title)
+        assertEquals(1, detail.sections.size)
+        assertEquals("Albums", detail.sections.first().title)
+        assertEquals("Evolve", detail.sections.first().collections.first().title)
+    }
 }

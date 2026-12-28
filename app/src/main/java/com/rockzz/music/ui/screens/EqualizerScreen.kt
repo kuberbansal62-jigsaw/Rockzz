@@ -50,6 +50,10 @@ import com.rockzz.music.domain.model.EqBand
 import com.rockzz.music.domain.model.EqualizerState
 import com.rockzz.music.ui.theme.LiquidFilterPill
 import com.rockzz.music.ui.theme.LiquidGlassCard
+import com.rockzz.music.ui.theme.LiquidPrismPalette
+import com.rockzz.music.ui.theme.RockzzAmber
+import com.rockzz.music.ui.theme.RockzzMint
+import com.rockzz.music.ui.theme.RockzzTertiary
 import com.rockzz.music.ui.theme.liquidGlass
 import kotlin.math.roundToInt
 
@@ -100,7 +104,12 @@ fun EqualizerScreen(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .liquidGlass(shape = CircleShape, fillAlpha = 0.55f)
+                    .liquidGlass(
+                        shape = CircleShape,
+                        accent = RockzzTertiary,
+                        secondaryAccent = RockzzMint,
+                        fillAlpha = 0.72f
+                    )
                     .clickable {
                         onSelectPreset(0)
                         onBassBoostChange(0)
@@ -108,7 +117,12 @@ fun EqualizerScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.RestartAlt, contentDescription = "Reset EQ", modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Rounded.RestartAlt,
+                    contentDescription = "Reset EQ",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
             }
             Spacer(Modifier.width(10.dp))
             Switch(
@@ -189,7 +203,9 @@ fun EqualizerScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             cornerRadius = 24.dp,
-            fillAlpha = 0.60f
+            accent = RockzzAmber,
+            secondaryAccent = RockzzTertiary,
+            fillAlpha = 0.68f
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 EffectSliderRow(
@@ -280,13 +296,19 @@ private fun FrequencyCurveGraph(
         drawPath(
             path = fillPath,
             brush = Brush.verticalGradient(
-                colors = listOf(primary.copy(alpha = 0.34f), Color.Transparent)
+                colors = listOf(
+                    primary.copy(alpha = 0.34f),
+                    tertiary.copy(alpha = 0.14f),
+                    Color.Transparent
+                )
             )
         )
 
         drawPath(
             path = linePath,
-            brush = Brush.horizontalGradient(listOf(primary, tertiary)),
+            brush = Brush.horizontalGradient(
+                listOf(primary, MaterialTheme.colorScheme.secondary, tertiary, RockzzMint)
+            ),
             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
         )
 
@@ -324,6 +346,7 @@ private fun BandColumn(
             min = band.minLevelMb,
             max = band.maxLevelMb,
             enabled = enabled,
+            bandColor = LiquidPrismPalette[band.index % LiquidPrismPalette.size],
             onValueChange = onLevelChange,
             modifier = Modifier
                 .width(44.dp)
@@ -344,11 +367,12 @@ private fun VerticalEqFader(
     min: Int,
     max: Int,
     enabled: Boolean,
+    bandColor: Color,
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activeColor = if (enabled) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.25f)
-    val accentColor = if (enabled) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.4f)
+    val activeColor = if (enabled) bandColor else Color.White.copy(alpha = 0.30f)
+    val accentColor = if (enabled) Color.White else Color.White.copy(alpha = 0.50f)
     val trackColor = Color.White.copy(alpha = 0.10f)
     val centerLineColor = Color.White.copy(alpha = 0.24f)
 

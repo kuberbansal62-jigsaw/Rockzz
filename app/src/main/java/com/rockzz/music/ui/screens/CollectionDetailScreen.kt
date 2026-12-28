@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
@@ -41,9 +43,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.ui.components.ArtworkImage
+import com.rockzz.music.ui.components.CollectionCard
 import com.rockzz.music.ui.components.TrackRow
+import com.rockzz.music.ui.theme.RockzzTertiary
 import com.rockzz.music.ui.theme.liquidGlass
 import com.rockzz.music.ui.viewmodel.CollectionUiState
 
@@ -54,6 +59,7 @@ fun CollectionDetailScreen(
     likedTrackIds: Set<String>,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onOpenCollection: (MediaCollection) -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
     onToggleLike: (Track) -> Unit,
     onPlayNext: (Track) -> Unit,
@@ -70,11 +76,15 @@ fun CollectionDetailScreen(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .liquidGlass(shape = CircleShape, fillAlpha = 0.6f)
+                    .liquidGlass(shape = CircleShape, fillAlpha = 0.72f)
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White
+                )
             }
             Spacer(Modifier.width(12.dp))
             Text(
@@ -137,12 +147,45 @@ fun CollectionDetailScreen(
                                     .padding(18.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                ArtworkImage(
-                                    url = detail.thumbnailUrl,
-                                    contentDescription = detail.title,
-                                    modifier = Modifier.size(184.dp),
-                                    cornerRadius = 20.dp
-                                )
+                                if (detail.isArtist) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(164.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .border(2.dp, RockzzTertiary.copy(alpha = 0.65f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (detail.thumbnailUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = detail.thumbnailUrl,
+                                                contentDescription = detail.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.matchParentSize()
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Person,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(56.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = "ARTIST",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = RockzzTertiary
+                                    )
+                                } else {
+                                    ArtworkImage(
+                                        url = detail.thumbnailUrl,
+                                        contentDescription = detail.title,
+                                        modifier = Modifier.size(184.dp),
+                                        cornerRadius = 20.dp
+                                    )
+                                }
                                 Spacer(Modifier.height(14.dp))
                                 Text(
                                     text = detail.title,
@@ -208,6 +251,17 @@ fun CollectionDetailScreen(
                         }
                     }
 
+                    if (detail.isArtist && detail.tracks.isNotEmpty()) {
+                        item(key = "top_songs_header") {
+                            Text(
+                                text = "Top Songs",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+                            )
+                        }
+                    }
+
                     items(detail.tracks, key = { it.id }) { track ->
                         TrackRow(
                             track = track,
@@ -218,6 +272,35 @@ fun CollectionDetailScreen(
                             onPlayNext = { onPlayNext(track) },
                             onAddToQueue = { onAddToQueue(track) }
                         )
+                    }
+
+                    detail.sections.forEachIndexed { idx, section ->
+                        if (section.collections.isNotEmpty()) {
+                            item(key = "artist_sec_hdr_${idx}_${section.title}") {
+                                Text(
+                                    text = section.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp)
+                                )
+                            }
+                            item(key = "artist_sec_row_${idx}_${section.title}") {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(
+                                        items = section.collections,
+                                        key = { "sec_${idx}_${it.id}" }
+                                    ) { collection ->
+                                        CollectionCard(
+                                            collection = collection,
+                                            onClick = { onOpenCollection(collection) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

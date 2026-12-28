@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -44,14 +46,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.rockzz.music.domain.model.CollectionType
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.playback.PlaybackUiState
 import com.rockzz.music.ui.theme.AnimatedAudioBars
+import com.rockzz.music.ui.theme.LiquidPrismPalette
+import com.rockzz.music.ui.theme.RockzzMint
+import com.rockzz.music.ui.theme.RockzzTertiary
 import com.rockzz.music.ui.theme.liquidGlass
 
 @Composable
@@ -175,7 +182,7 @@ fun TrackRow(
             Icon(
                 imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = if (isLiked) "Unlike" else "Like",
-                tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                tint = if (isLiked) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f)
             )
         }
 
@@ -184,7 +191,7 @@ fun TrackRow(
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Track options",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = Color.White.copy(alpha = 0.85f)
                 )
             }
             DropdownMenu(
@@ -218,24 +225,63 @@ fun CollectionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accentIndex = kotlin.math.abs(collection.id.hashCode()) % LiquidPrismPalette.size
+    val cardAccent = LiquidPrismPalette[accentIndex]
+    val cardSecondary = LiquidPrismPalette[(accentIndex + 2) % LiquidPrismPalette.size]
+
+    val isArtist = collection.type == CollectionType.ARTIST
     Column(
         modifier = modifier
             .width(154.dp)
-            .liquidGlass(shape = RoundedCornerShape(20.dp), fillAlpha = 0.45f)
+            .liquidGlass(
+                shape = RoundedCornerShape(20.dp),
+                accent = cardAccent,
+                secondaryAccent = cardSecondary,
+                fillAlpha = 0.56f
+            )
             .clickable(onClick = onClick)
-            .padding(10.dp)
+            .padding(10.dp),
+        horizontalAlignment = if (isArtist) Alignment.CenterHorizontally else Alignment.Start
     ) {
-        ArtworkImage(
-            url = collection.thumbnailUrl,
-            contentDescription = collection.title,
-            modifier = Modifier.size(134.dp),
-            cornerRadius = 14.dp
-        )
+        if (isArtist) {
+            Box(
+                modifier = Modifier
+                    .size(124.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.5.dp, cardAccent.copy(alpha = 0.65f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (collection.thumbnailUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = collection.thumbnailUrl,
+                        contentDescription = collection.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(40.dp)
+                    )
+                }
+            }
+        } else {
+            ArtworkImage(
+                url = collection.thumbnailUrl,
+                contentDescription = collection.title,
+                modifier = Modifier.size(134.dp),
+                cornerRadius = 14.dp
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = collection.title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
+            textAlign = if (isArtist) TextAlign.Center else TextAlign.Start,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -244,10 +290,83 @@ fun CollectionCard(
                 text = collection.subtitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (isArtist) TextAlign.Center else TextAlign.Start,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+@Composable
+fun ArtistRow(
+    artist: MediaCollection,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accentIndex = kotlin.math.abs(artist.id.hashCode()) % LiquidPrismPalette.size
+    val cardAccent = LiquidPrismPalette[accentIndex]
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .liquidGlass(
+                shape = RoundedCornerShape(20.dp),
+                accent = cardAccent,
+                secondaryAccent = RockzzTertiary,
+                fillAlpha = 0.56f
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.5.dp, cardAccent.copy(alpha = 0.7f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (artist.thumbnailUrl.isNotBlank()) {
+                AsyncImage(
+                    model = artist.thumbnailUrl,
+                    contentDescription = artist.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = artist.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = artist.subtitle.ifBlank { "Artist" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = "Open artist profile",
+            tint = Color.White
+        )
     }
 }
 
@@ -274,7 +393,8 @@ fun MiniPlayer(
             .liquidGlass(
                 shape = RoundedCornerShape(24.dp),
                 accent = accentColor,
-                fillAlpha = 0.72f
+                secondaryAccent = RockzzTertiary,
+                fillAlpha = 0.78f
             )
             .clickable(onClick = onClick)
     ) {
@@ -359,10 +479,10 @@ fun MiniPlayer(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progress)
-                        .height(2.5.dp)
+                        .height(3.dp)
                         .background(
                             Brush.horizontalGradient(
-                                listOf(accentColor, MaterialTheme.colorScheme.tertiary)
+                                listOf(accentColor, RockzzTertiary, RockzzMint)
                             )
                         )
                 )
