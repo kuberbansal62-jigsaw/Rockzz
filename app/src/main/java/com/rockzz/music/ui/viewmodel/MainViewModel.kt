@@ -1,0 +1,73 @@
+package com.rockzz.music.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.rockzz.music.data.MusicRepository
+import com.rockzz.music.domain.model.EqualizerState
+import com.rockzz.music.domain.model.Track
+import com.rockzz.music.playback.EqualizerManager
+import com.rockzz.music.playback.PlaybackController
+import com.rockzz.music.playback.PlaybackUiState
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class MainViewModel @Inject constructor(
+    private val playbackController: PlaybackController,
+    private val equalizerManager: EqualizerManager,
+    private val musicRepository: MusicRepository
+) : ViewModel() {
+
+    val playbackState: StateFlow<PlaybackUiState> = playbackController.state
+    val equalizerState: StateFlow<EqualizerState> = equalizerManager.state
+
+    val likedTracks: StateFlow<List<Track>> = musicRepository.likedTracks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val recentTracks: StateFlow<List<Track>> = musicRepository.recentTracks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun playTrack(track: Track, queue: List<Track> = listOf(track)) =
+        playbackController.playTrack(track, queue)
+
+    fun addToQueue(track: Track) = playbackController.addToQueue(track)
+
+    fun playNext(track: Track) = playbackController.playNext(track)
+
+    fun playPause() = playbackController.playPause()
+
+    fun seekTo(positionMs: Long) = playbackController.seekTo(positionMs)
+
+    fun skipNext() = playbackController.skipNext()
+
+    fun skipPrevious() = playbackController.skipPrevious()
+
+    fun skipToQueueIndex(index: Int) = playbackController.skipToQueueIndex(index)
+
+    fun toggleShuffle() = playbackController.toggleShuffle()
+
+    fun cycleRepeatMode() = playbackController.cycleRepeatMode()
+
+    fun clearPlaybackError() = playbackController.clearError()
+
+    fun toggleLike(track: Track) {
+        viewModelScope.launch {
+            musicRepository.toggleLike(track)
+        }
+    }
+
+    fun setEqEnabled(enabled: Boolean) = equalizerManager.setEnabled(enabled)
+
+    fun setEqBandLevel(bandIndex: Int, levelMb: Int) =
+        equalizerManager.setBandLevel(bandIndex, levelMb)
+
+    fun selectEqPreset(presetIndex: Int) = equalizerManager.selectPreset(presetIndex)
+
+    fun setBassBoost(strength: Int) = equalizerManager.setBassBoost(strength)
+
+    fun setVirtualizer(strength: Int) = equalizerManager.setVirtualizer(strength)
+}
