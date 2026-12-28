@@ -3,7 +3,8 @@
 **Rockzz** is a native Android music player built with **Kotlin**, **Jetpack Compose**, **Media3 (ExoPlayer)**, **YouTube Music (InnerTube)** integration, and a **built-in hardware Equalizer**.
 
 ## Features
-- **YouTube Music Integration (InnerTube + Sign-In):** Browse home recommendations, sign in with your YouTube Music account (via local WebView cookies) to sync personalized Home feeds & playlists, search songs/albums/playlists, open album & playlist tracklists, and stream audio directly via Media3.
+- **Liquid Glass Interface:** Dynamic artwork-tinted fluid mesh background, translucent frosted glass cards, floating pill MiniPlayer and navigation dock, blurred backdrop headers, and animated equalizer curves.
+- **YouTube Music Integration (InnerTube + Multi-Profile Sign-In):** Browse home recommendations, sign in with your YouTube Music profile (including Brand Account switching via local WebView cookies) to sync personalized Home feeds & playlists, search songs/albums/playlists, and stream audio directly via Media3.
 - **Built-in Equalizer & Audio Effects:** Multi-band frequency faders attached to Media3's `audioSessionId`, presets (`Flat`, `Bass Boost`, `Rock`, `Pop`, `Jazz`, `Classical`, `Electronic`, `Custom`), Bass Boost, and 3D Virtualizer with persistent settings.
 - **Background Playback & Media Controls:** Powered by `MediaSessionService` for lock-screen controls, notification playback controls, Bluetooth headset buttons, and queue management.
 - **Personal Library:** Save Liked Songs and jump back into Recently Played tracks locally via Jetpack DataStore.

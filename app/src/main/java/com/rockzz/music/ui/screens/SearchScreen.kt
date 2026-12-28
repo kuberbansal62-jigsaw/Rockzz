@@ -3,31 +3,36 @@ package com.rockzz.music.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -36,8 +41,23 @@ import com.rockzz.music.domain.model.SearchFilter
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.ui.components.CollectionCard
 import com.rockzz.music.ui.components.TrackRow
+import com.rockzz.music.ui.theme.LiquidFilterPill
+import com.rockzz.music.ui.theme.LiquidGlassCard
+import com.rockzz.music.ui.theme.liquidGlass
 import com.rockzz.music.ui.viewmodel.SearchUiState
 
+private val QUICK_SEARCH_MOODS = listOf(
+    "Lo-Fi Beats",
+    "Top Hits",
+    "Workout",
+    "Chill Vibes",
+    "Rock Classics",
+    "Electronic",
+    "Acoustic",
+    "Late Night Drive"
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     uiState: SearchUiState,
@@ -56,48 +76,73 @@ fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
 
     Column(modifier = modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = uiState.query,
-            onValueChange = onQueryChange,
+        Text(
+            text = "Search",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
+        )
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            placeholder = { Text("Search songs, albums, playlists...") },
-            leadingIcon = {
-                Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-            },
-            trailingIcon = {
-                if (uiState.query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(imageVector = Icons.Rounded.Clear, contentDescription = "Clear query")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    keyboard?.hide()
-                    onSearch()
-                }
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .liquidGlass(shape = CircleShape, fillAlpha = 0.62f)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        )
+            Spacer(Modifier.width(10.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (uiState.query.isEmpty()) {
+                    Text(
+                        text = "Songs, artists, albums, playlists...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                BasicTextField(
+                    value = uiState.query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            keyboard?.hide()
+                            onSearch()
+                        }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (uiState.query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Rounded.Clear, contentDescription = "Clear query")
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(SearchFilter.entries) { filter ->
-                FilterChip(
+                LiquidFilterPill(
+                    label = filter.label,
                     selected = uiState.filter == filter,
-                    onClick = { onSelectFilter(filter) },
-                    label = { Text(filter.label) }
+                    onClick = { onSelectFilter(filter) }
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         when {
             uiState.isLoading -> {
@@ -113,26 +158,45 @@ fun SearchScreen(
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = uiState.error,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    LiquidGlassCard {
+                        Text(
+                            text = uiState.error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    }
                 }
             }
 
             !uiState.hasSearched -> {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Text(
-                        text = "Search YouTube Music tracks, albums, and playlists",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "Explore Vibes",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QUICK_SEARCH_MOODS.forEach { mood ->
+                            LiquidFilterPill(
+                                label = mood,
+                                selected = false,
+                                onClick = {
+                                    onQueryChange(mood)
+                                    keyboard?.hide()
+                                    onSearch()
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -153,7 +217,7 @@ fun SearchScreen(
             else -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 120.dp)
+                    contentPadding = PaddingValues(bottom = 190.dp)
                 ) {
                     if (uiState.results.collections.isNotEmpty()) {
                         item(key = "collections_title") {
@@ -165,8 +229,8 @@ fun SearchScreen(
                         }
                         item(key = "collections_row") {
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(uiState.results.collections, key = { it.id }) { collection ->
                                     CollectionCard(
@@ -183,7 +247,7 @@ fun SearchScreen(
                             Text(
                                 text = "Songs",
                                 style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             )
                         }
                         items(uiState.results.tracks, key = { it.id }) { track ->

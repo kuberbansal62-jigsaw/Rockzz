@@ -219,4 +219,73 @@ class InnerTubeParserTest {
         assertEquals("https://yt3.ggpht.com/avatar.jpg", account?.avatarUrl)
         assertEquals("SAPISID=123", account?.cookie)
     }
+
+    @Test
+    fun `parseAccountsList extracts primary and brand account pageIds`() {
+        val raw = """
+            {
+              "actions": [
+                {
+                  "getMultiPageMenuAction": {
+                    "menu": {
+                      "multiPageMenuRenderer": {
+                        "sections": [
+                          {
+                            "accountSectionListRenderer": {
+                              "contents": [
+                                {
+                                  "accountItemSectionRenderer": {
+                                    "contents": [
+                                      {
+                                        "accountItemRenderer": {
+                                          "accountName": { "simpleText": "Main YouTube" },
+                                          "channelHandle": { "simpleText": "@mainyt" },
+                                          "isSelected": true,
+                                          "serviceEndpoint": {
+                                            "selectActiveIdentityEndpoint": {
+                                              "supportedTokens": []
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "accountItemRenderer": {
+                                          "accountName": { "simpleText": "YT Music Profile" },
+                                          "accountByline": { "simpleText": "Brand Account" },
+                                          "isSelected": false,
+                                          "serviceEndpoint": {
+                                            "selectActiveIdentityEndpoint": {
+                                              "supportedTokens": [
+                                                { "pageIdToken": { "pageId": "109876543210987654321" } }
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val root = json.parseToJsonElement(raw).jsonObject
+        val profiles = InnerTubeParser.parseAccountsList(root)
+
+        assertEquals(2, profiles.size)
+        assertEquals("Main YouTube", profiles[0].name)
+        assertEquals("", profiles[0].pageId)
+        assertEquals(true, profiles[0].isSelected)
+        assertEquals("YT Music Profile", profiles[1].name)
+        assertEquals("109876543210987654321", profiles[1].pageId)
+        assertEquals(false, profiles[1].isSelected)
+    }
 }

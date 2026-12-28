@@ -1,6 +1,7 @@
 package com.rockzz.music.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
@@ -28,9 +30,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,25 +40,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.playback.PlaybackUiState
+import com.rockzz.music.ui.theme.AnimatedAudioBars
+import com.rockzz.music.ui.theme.liquidGlass
 
 @Composable
 fun ArtworkImage(
     url: String,
     contentDescription: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 14.dp
 ) {
+    val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape),
         contentAlignment = Alignment.Center
     ) {
         if (url.isNotBlank()) {
@@ -92,18 +100,49 @@ fun TrackRow(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier
+    val rowModifier = if (isPlaying) {
+        modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .liquidGlass(
+                shape = RoundedCornerShape(18.dp),
+                accent = MaterialTheme.colorScheme.primary,
+                fillAlpha = 0.62f
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    } else {
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    }
+
+    Row(
+        modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ArtworkImage(
-            url = track.thumbnailUrl,
-            contentDescription = track.title,
-            modifier = Modifier.size(52.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            ArtworkImage(
+                url = track.thumbnailUrl,
+                contentDescription = track.title,
+                modifier = Modifier.size(52.dp),
+                cornerRadius = 13.dp
+            )
+            if (isPlaying) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(Color.Black.copy(alpha = 0.48f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedAudioBars(isPlaying = true)
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.width(12.dp))
 
@@ -111,7 +150,7 @@ fun TrackRow(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (isPlaying) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -181,23 +220,22 @@ fun CollectionCard(
 ) {
     Column(
         modifier = modifier
-            .width(148.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .width(154.dp)
+            .liquidGlass(shape = RoundedCornerShape(20.dp), fillAlpha = 0.45f)
             .clickable(onClick = onClick)
-            .padding(4.dp)
+            .padding(10.dp)
     ) {
         ArtworkImage(
             url = collection.thumbnailUrl,
             contentDescription = collection.title,
-            modifier = Modifier
-                .size(140.dp)
-                .clip(RoundedCornerShape(12.dp))
+            modifier = Modifier.size(134.dp),
+            cornerRadius = 14.dp
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = collection.title,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -216,6 +254,7 @@ fun CollectionCard(
 @Composable
 fun MiniPlayer(
     playbackState: PlaybackUiState,
+    accentColor: Color,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onClick: () -> Unit,
@@ -228,37 +267,46 @@ fun MiniPlayer(
         0f
     }
 
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .liquidGlass(
+                shape = RoundedCornerShape(24.dp),
+                accent = accentColor,
+                fillAlpha = 0.72f
+            )
+            .clickable(onClick = onClick)
     ) {
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 ArtworkImage(
                     url = track.thumbnailUrl,
                     contentDescription = track.title,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(44.dp),
+                    cornerRadius = 12.dp
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (playbackState.isPlaying) {
+                            Spacer(Modifier.width(6.dp))
+                            AnimatedAudioBars(isPlaying = true, color = accentColor)
+                        }
+                    }
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.labelMedium,
@@ -273,31 +321,52 @@ fun MiniPlayer(
                             .padding(horizontal = 10.dp)
                             .size(22.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = accentColor
                     )
                 } else {
-                    IconButton(onClick = onPlayPause) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                            .clickable(onClick = onPlayPause),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play"
+                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
                 IconButton(onClick = onSkipNext) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next"
+                        contentDescription = "Next",
+                        tint = Color.White
                     )
                 }
             }
-            LinearProgressIndicator(
-                progress = { progress },
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.5.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surface
-            )
+                    .height(2.5.dp)
+                    .background(Color.White.copy(alpha = 0.08f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .height(2.5.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(accentColor, MaterialTheme.colorScheme.tertiary)
+                            )
+                        )
+                )
+            }
         }
     }
 }

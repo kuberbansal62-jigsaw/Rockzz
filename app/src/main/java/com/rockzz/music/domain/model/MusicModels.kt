@@ -67,8 +67,17 @@ data class YouTubeAccount(
     val name: String = "",
     val handle: String = "",
     val avatarUrl: String = "",
-    val cookie: String = ""
+    val cookie: String = "",
+    val pageId: String = ""
 ) {
     val isSignedIn: Boolean
         get() = cookie.isNotBlank()
 }
+
+data class YouTubeProfileOption(
+    val name: String,
+    val handle: String,
+    val avatarUrl: String,
+    val pageId: String,
+    val isSelected: Boolean
+)

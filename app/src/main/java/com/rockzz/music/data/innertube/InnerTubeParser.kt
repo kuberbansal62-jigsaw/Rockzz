@@ -8,6 +8,8 @@ import com.rockzz.music.domain.model.SearchResults
 import com.rockzz.music.domain.model.StreamInfo
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.domain.model.YouTubeAccount
+import com.rockzz.music.domain.model.YouTubeProfileOption
+import kotlinx.serialization.json.booleanOrNull
 import java.security.MessageDigest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -214,7 +216,11 @@ object InnerTubeParser {
         )
     }
 
-    fun parseAccountMenu(root: JsonObject, cookie: String): YouTubeAccount? {
+    fun parseAccountMenu(
+        root: JsonObject,
+        cookie: String,
+        pageId: String = ""
+    ): YouTubeAccount? {
         val actions = root.arr("actions") ?: return null
         for (action in actions) {
             val header = action.obj()
@@ -225,8 +231,8 @@ object InnerTubeParser {
                 ?.obj("activeAccountHeaderRenderer")
                 ?: continue
 
-            val name = header.obj("accountName")?.runsText().orEmpty().ifBlank { "YouTube Music" }
-            val handle = header.obj("channelHandle")?.runsText().orEmpty()
+            val name = header.obj("accountName")?.textValue().orEmpty().ifBlank { "YouTube Music" }
+            val handle = header.obj("channelHandle")?.textValue().orEmpty()
             val avatar = header.obj("accountPhoto")
                 ?.arr("thumbnails")
                 ?.lastOrNull()?.obj()
@@ -237,10 +243,74 @@ object InnerTubeParser {
                 name = name,
                 handle = handle,
                 avatarUrl = avatar,
-                cookie = cookie
+                cookie = cookie,
+                pageId = pageId
             )
         }
         return null
+    }
+
+    fun parseAccountsList(root: JsonObject): List<YouTubeProfileOption> {
+        val results = mutableListOf<YouTubeProfileOption>()
+        collectAccountItems(root, results)
+        return results.distinctBy { "${it.pageId}|${it.name}|${it.handle}" }
+    }
+
+    private fun collectAccountItems(element: JsonElement, out: MutableList<YouTubeProfileOption>) {
+        when (element) {
+            is JsonArray -> element.forEach { collectAccountItems(it, out) }
+            is JsonObject -> {
+                val renderer = element.obj("accountItemRenderer") ?: element.obj("accountItem")
+                if (renderer != null) {
+                    parseAccountItem(renderer)?.let(out::add)
+                }
+                element.values.forEach { child ->
+                    if (child is JsonObject || child is JsonArray) {
+                        collectAccountItems(child, out)
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun parseAccountItem(renderer: JsonObject): YouTubeProfileOption? {
+        val name = renderer.obj("accountName")?.textValue().orEmpty()
+        if (name.isBlank()) return null
+
+        val handle = renderer.obj("channelHandle")?.textValue()
+            ?.takeIf { it.isNotBlank() }
+            ?: renderer.obj("accountByline")?.textValue().orEmpty()
+
+        val avatar = renderer.obj("accountPhoto")
+            ?.arr("thumbnails")
+            ?.lastOrNull()?.obj()
+            ?.str("url")
+            .orEmpty()
+
+        val isSelected = (renderer["isSelected"] as? JsonPrimitive)?.booleanOrNull ?: false
+
+        val tokens = renderer.obj("serviceEndpoint")
+            ?.obj("selectActiveIdentityEndpoint")
+            ?.arr("supportedTokens")
+            .orEmpty()
+
+        var pageId = ""
+        for (token in tokens) {
+            val pid = token.obj()?.obj("pageIdToken")?.str("pageId")
+            if (!pid.isNullOrBlank()) {
+                pageId = pid
+                break
+            }
+        }
+
+        return YouTubeProfileOption(
+            name = name,
+            handle = handle,
+            avatarUrl = avatar,
+            pageId = pageId,
+            isSelected = isSelected
+        )
     }
 
     fun parseLibraryPlaylists(root: JsonObject): List<MediaCollection> {
@@ -461,6 +531,9 @@ object InnerTubeParser {
 
         return url.replace(Regex("=w\\d+-h\\d+"), "=w544-h544")
     }
+
+    private fun JsonObject.textValue(): String =
+        str("simpleText")?.takeIf { it.isNotBlank() } ?: runsText()
 
     private fun JsonObject.runsText(): String =
         arr("runs").orEmpty().mapNotNull { it.obj()?.str("text") }.joinToString("")

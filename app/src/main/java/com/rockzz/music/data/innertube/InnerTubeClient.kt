@@ -9,6 +9,7 @@ import com.rockzz.music.domain.model.SearchFilter
 import com.rockzz.music.domain.model.SearchResults
 import com.rockzz.music.domain.model.StreamInfo
 import com.rockzz.music.domain.model.YouTubeAccount
+import com.rockzz.music.domain.model.YouTubeProfileOption
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -50,6 +51,11 @@ class InnerTubeClient @Inject constructor(
         val host: String = MUSIC_BASE_URL,
         val useApiFormatV2: Boolean = false,
         val needsVisitorData: Boolean = false
+    )
+
+    private data class MusicAuth(
+        val cookie: String? = null,
+        val pageId: String? = null
     )
 
     private val webRemix = ClientProfile(
@@ -108,53 +114,79 @@ class InnerTubeClient @Inject constructor(
     private val visitorCache = mutableMapOf<String, Pair<String, Long>>()
 
     suspend fun fetchHomeSections(): Result<List<HomeSection>> = runCatching {
+        val auth = currentMusicAuth()
         val body = buildJsonObject {
-            putContext(webRemix)
+            putContext(webRemix, pageId = auth.pageId)
             put("browseId", "FEmusic_home")
         }
-        val root = postJson("${webRemix.host}/browse?prettyPrint=false", webRemix, body)
+        val root = postJson("${webRemix.host}/browse?prettyPrint=false", webRemix, body, auth)
         InnerTubeParser.parseHomeSections(root)
     }
 
     suspend fun search(query: String, filter: SearchFilter): Result<SearchResults> = runCatching {
+        val auth = currentMusicAuth()
         val body = buildJsonObject {
-            putContext(webRemix)
+            putContext(webRemix, pageId = auth.pageId)
             put("query", query)
             filter.params?.let { put("params", it) }
         }
-        val root = postJson("${webRemix.host}/search?prettyPrint=false", webRemix, body)
+        val root = postJson("${webRemix.host}/search?prettyPrint=false", webRemix, body, auth)
         InnerTubeParser.parseSearchResults(root)
     }
 
     suspend fun fetchCollectionDetail(browseId: String): Result<CollectionDetail> = runCatching {
+        val auth = currentMusicAuth()
         val body = buildJsonObject {
-            putContext(webRemix)
+            putContext(webRemix, pageId = auth.pageId)
             put("browseId", browseId)
         }
-        val root = postJson("${webRemix.host}/browse?prettyPrint=false", webRemix, body)
+        val root = postJson("${webRemix.host}/browse?prettyPrint=false", webRemix, body, auth)
         InnerTubeParser.parseCollectionDetail(browseId, root)
     }
 
-    suspend fun fetchAccountInfo(cookie: String): Result<YouTubeAccount> = runCatching {
-        val body = buildJsonObject {
-            putContext(webRemix)
+    suspend fun fetchAvailableProfiles(cookieOverride: String? = null): Result<List<YouTubeProfileOption>> =
+        runCatching {
+            val saved = accountPreferences.getAccount()
+            val cookie = cookieOverride ?: saved.cookie.takeIf { it.isNotBlank() }
+                ?: return@runCatching emptyList()
+            val auth = MusicAuth(cookie = cookie, pageId = saved.pageId.takeIf { it.isNotBlank() })
+            val body = buildJsonObject {
+                putContext(webRemix)
+                put("callType", "ACCOUNT_MENU")
+            }
+            val root = postJson(
+                url = "${webRemix.host}/account/accounts_list?prettyPrint=false",
+                profile = webRemix,
+                payload = body,
+                auth = auth
+            )
+            InnerTubeParser.parseAccountsList(root)
         }
-        val root = postJson(
-            url = "${webRemix.host}/account/account_menu?prettyPrint=false",
-            profile = webRemix,
-            payload = body,
-            cookieOverride = cookie
-        )
-        InnerTubeParser.parseAccountMenu(root, cookie)
-            ?: YouTubeAccount(name = "YouTube Music", cookie = cookie)
-    }
+
+    suspend fun fetchAccountInfo(cookie: String, pageId: String = ""): Result<YouTubeAccount> =
+        runCatching {
+            val effectivePageId = pageId.takeIf { it.isNotBlank() }
+            val auth = MusicAuth(cookie = cookie, pageId = effectivePageId)
+            val body = buildJsonObject {
+                putContext(webRemix, pageId = effectivePageId)
+            }
+            val root = postJson(
+                url = "${webRemix.host}/account/account_menu?prettyPrint=false",
+                profile = webRemix,
+                payload = body,
+                auth = auth
+            )
+            InnerTubeParser.parseAccountMenu(root, cookie, pageId)
+                ?: YouTubeAccount(name = "YouTube Music", cookie = cookie, pageId = pageId)
+        }
 
     suspend fun fetchLibraryPlaylists(): Result<List<MediaCollection>> = runCatching {
+        val auth = currentMusicAuth()
         val body = buildJsonObject {
-            putContext(webRemix)
+            putContext(webRemix, pageId = auth.pageId)
             put("browseId", "FEmusic_liked_playlists")
         }
-        val root = postJson("${webRemix.host}/browse?prettyPrint=false", webRemix, body)
+        val root = postJson("${webRemix.host}/browse?prettyPrint=false", webRemix, body, auth)
         val parsed = InnerTubeParser.parseLibraryPlaylists(root)
         val likedMusic = MediaCollection(
             id = "VLLM",
@@ -181,7 +213,7 @@ class InnerTubeClient @Inject constructor(
                 }
                 val cpn = generateCpn()
                 val body = buildJsonObject {
-                    putContext(profile, visitorData)
+                    putContext(profile, visitorData = visitorData)
                     put("videoId", videoId)
                     put("cpn", cpn)
                     put("contentCheckOk", true)
@@ -200,6 +232,14 @@ class InnerTubeClient @Inject constructor(
         }
         return Result.failure(
             lastError ?: IllegalStateException("Unable to resolve audio stream for $videoId")
+        )
+    }
+
+    private suspend fun currentMusicAuth(): MusicAuth {
+        val acc = accountPreferences.getAccount()
+        return MusicAuth(
+            cookie = acc.cookie.takeIf { it.isNotBlank() },
+            pageId = acc.pageId.takeIf { it.isNotBlank() }
         )
     }
 
@@ -229,13 +269,10 @@ class InnerTubeClient @Inject constructor(
         url: String,
         profile: ClientProfile,
         payload: JsonObject,
-        cookieOverride: String? = null
+        auth: MusicAuth = MusicAuth()
     ): JsonObject {
-        val activeCookie = if (profile.host == MUSIC_BASE_URL) {
-            cookieOverride ?: accountPreferences.getAccount().cookie.takeIf { it.isNotBlank() }
-        } else {
-            null
-        }
+        val activeCookie = if (profile.host == MUSIC_BASE_URL) auth.cookie else null
+        val activePageId = if (profile.host == MUSIC_BASE_URL) auth.pageId else null
         val authHeader = activeCookie?.let { InnerTubeParser.computeSapiSidHash(it) }
 
         val response = httpClient.post(url) {
@@ -258,6 +295,9 @@ class InnerTubeClient @Inject constructor(
                     header(HttpHeaders.Authorization, authHeader)
                 }
                 header("X-Goog-AuthUser", "0")
+                if (!activePageId.isNullOrBlank()) {
+                    header("X-Goog-PageId", activePageId)
+                }
             }
             setBody(payload.toString())
         }
@@ -271,7 +311,8 @@ class InnerTubeClient @Inject constructor(
 
     private fun kotlinx.serialization.json.JsonObjectBuilder.putContext(
         profile: ClientProfile,
-        visitorData: String? = null
+        visitorData: String? = null,
+        pageId: String? = null
     ) {
         val locale = Locale.getDefault()
         val hl = locale.language.ifBlank { "en" }
@@ -288,6 +329,11 @@ class InnerTubeClient @Inject constructor(
                 profile.deviceModel?.let { put("deviceModel", it) }
                 profile.platform?.let { put("platform", it) }
                 visitorData?.takeIf { it.isNotBlank() }?.let { put("visitorData", it) }
+            }
+            if (!pageId.isNullOrBlank()) {
+                putJsonObject("user") {
+                    put("onBehalfOfUser", pageId)
+                }
             }
         }
     }

@@ -11,6 +11,7 @@ import com.rockzz.music.domain.model.SearchResults
 import com.rockzz.music.domain.model.StreamInfo
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.domain.model.YouTubeAccount
+import com.rockzz.music.domain.model.YouTubeProfileOption
 import kotlinx.coroutines.flow.Flow
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -40,10 +41,34 @@ class MusicRepository @Inject constructor(
     suspend fun getYouTubeLibraryPlaylists(): Result<List<MediaCollection>> =
         innerTubeClient.fetchLibraryPlaylists()
 
-    suspend fun signInWithCookie(cookie: String): Result<YouTubeAccount> =
-        innerTubeClient.fetchAccountInfo(cookie).onSuccess { account ->
+    suspend fun getAvailableProfiles(): Result<List<YouTubeProfileOption>> =
+        innerTubeClient.fetchAvailableProfiles()
+
+    suspend fun signInWithCookie(cookie: String, pageId: String = ""): Result<YouTubeAccount> {
+        val profiles = innerTubeClient.fetchAvailableProfiles(cookie).getOrDefault(emptyList())
+        val effectivePageId = pageId.ifBlank {
+            profiles.firstOrNull { it.isSelected }?.pageId.orEmpty()
+        }
+        return innerTubeClient.fetchAccountInfo(cookie, effectivePageId).onSuccess { account ->
             accountPreferences.saveAccount(account)
         }
+    }
+
+    suspend fun switchProfile(profile: YouTubeProfileOption): Result<YouTubeAccount> = runCatching {
+        val current = accountPreferences.getAccount()
+        check(current.cookie.isNotBlank()) { "Not signed in" }
+        val updated = innerTubeClient.fetchAccountInfo(current.cookie, profile.pageId)
+            .getOrElse {
+                current.copy(
+                    name = profile.name,
+                    handle = profile.handle,
+                    avatarUrl = profile.avatarUrl.ifBlank { current.avatarUrl },
+                    pageId = profile.pageId
+                )
+            }
+        accountPreferences.saveAccount(updated)
+        updated
+    }
 
     suspend fun signOut() {
         accountPreferences.clearAccount()

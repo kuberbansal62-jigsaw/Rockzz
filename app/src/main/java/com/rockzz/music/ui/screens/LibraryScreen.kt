@@ -1,5 +1,7 @@
 package com.rockzz.music.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -23,11 +26,7 @@ import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,30 +35,40 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.domain.model.YouTubeAccount
+import com.rockzz.music.domain.model.YouTubeProfileOption
 import com.rockzz.music.ui.components.ArtworkImage
 import com.rockzz.music.ui.components.TrackRow
+import com.rockzz.music.ui.theme.LiquidFilterPill
+import com.rockzz.music.ui.theme.LiquidGlassCard
+import com.rockzz.music.ui.theme.liquidGlass
 
 @Composable
 fun LibraryScreen(
     account: YouTubeAccount,
+    availableProfiles: List<YouTubeProfileOption>,
     ytPlaylists: List<MediaCollection>,
     isLoadingYtPlaylists: Boolean,
     likedTracks: List<Track>,
     recentTracks: List<Track>,
     currentTrackId: String?,
     onSignInClick: () -> Unit,
+    onSwitchProfile: (YouTubeProfileOption) -> Unit,
     onSignOutClick: () -> Unit,
     onRefreshYtPlaylists: () -> Unit,
     onOpenCollection: (MediaCollection) -> Unit,
@@ -70,6 +79,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showAccountDialog by remember { mutableStateOf(false) }
     val activeList = if (selectedTab == 0) likedTracks else recentTracks
     val likedIds = remember(likedTracks) { likedTracks.map { it.id }.toSet() }
 
@@ -77,14 +87,14 @@ fun LibraryScreen(
         Text(
             text = "Library",
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         )
 
-        Card(
+        LiquidGlassCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            cornerRadius = 20.dp
         ) {
             Row(
                 modifier = Modifier
@@ -98,14 +108,14 @@ fun LibraryScreen(
                         contentDescription = account.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.AccountCircle,
                         contentDescription = null,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(42.dp),
                         tint = if (account.isSignedIn) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -134,8 +144,8 @@ fun LibraryScreen(
                     )
                 }
                 if (account.isSignedIn) {
-                    TextButton(onClick = onSignOutClick) {
-                        Text("Sign out", color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { showAccountDialog = true }) {
+                        Text("Switch")
                     }
                 } else {
                     Button(onClick = onSignInClick) {
@@ -145,7 +155,7 @@ fun LibraryScreen(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         Row(
             modifier = Modifier
@@ -153,20 +163,20 @@ fun LibraryScreen(
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(
+            LiquidFilterPill(
+                label = "Liked (${likedTracks.size})",
                 selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                label = { Text("Liked (${likedTracks.size})") }
+                onClick = { selectedTab = 0 }
             )
-            FilterChip(
+            LiquidFilterPill(
+                label = "Recent (${recentTracks.size})",
                 selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                label = { Text("Recent (${recentTracks.size})") }
+                onClick = { selectedTab = 1 }
             )
-            FilterChip(
+            LiquidFilterPill(
+                label = "YT Music",
                 selected = selectedTab == 2,
-                onClick = { selectedTab = 2 },
-                label = { Text("YT Music") }
+                onClick = { selectedTab = 2 }
             )
         }
 
@@ -179,15 +189,20 @@ fun LibraryScreen(
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "Sign in with YouTube Music to load your playlists and Liked Music.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Button(onClick = onSignInClick) {
-                                Text("Sign in with YouTube Music")
+                        LiquidGlassCard {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "Sign in with YouTube Music to load your playlists and Liked Music.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Button(onClick = onSignInClick) {
+                                    Text("Sign in with YouTube Music")
+                                }
                             }
                         }
                     }
@@ -202,7 +217,7 @@ fun LibraryScreen(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 120.dp)
+                        contentPadding = PaddingValues(bottom = 190.dp)
                     ) {
                         item(key = "yt_header") {
                             Row(
@@ -225,23 +240,34 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                                    .liquidGlass(shape = RoundedCornerShape(18.dp), fillAlpha = 0.45f)
                                     .clickable { onOpenCollection(collection) }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (collection.thumbnailUrl.isNotBlank()) {
                                     ArtworkImage(
                                         url = collection.thumbnailUrl,
                                         contentDescription = collection.title,
-                                        modifier = Modifier.size(52.dp)
+                                        modifier = Modifier.size(52.dp),
+                                        cornerRadius = 12.dp
                                     )
                                 } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PlaylistPlay,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(52.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlaylistPlay,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -271,27 +297,46 @@ fun LibraryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(
-                        onClick = { onPlayTrack(activeList.first(), activeList) },
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.primary,
+                                        MaterialTheme.colorScheme.secondary
+                                    )
+                                )
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                            .clickable { onPlayTrack(activeList.first(), activeList) }
+                            .padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(6.dp))
-                        Text("Play All")
+                        Text("Play All", fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
-                    FilledTonalButton(
-                        onClick = {
-                            val shuffled = activeList.shuffled()
-                            onPlayTrack(shuffled.first(), shuffled)
-                        },
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .liquidGlass(shape = CircleShape, fillAlpha = 0.58f)
+                            .clickable {
+                                val shuffled = activeList.shuffled()
+                                onPlayTrack(shuffled.first(), shuffled)
+                            }
+                            .padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Shuffle, contentDescription = null)
+                        Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(6.dp))
-                        Text("Shuffle")
+                        Text("Shuffle", fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
                 }
             }
@@ -316,7 +361,7 @@ fun LibraryScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 120.dp)
+                    contentPadding = PaddingValues(bottom = 190.dp)
                 ) {
                     items(activeList, key = { "${selectedTab}_${it.id}" }) { track ->
                         TrackRow(
@@ -332,5 +377,21 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (showAccountDialog) {
+        AccountSwitcherDialog(
+            account = account,
+            availableProfiles = availableProfiles,
+            onSelectProfile = { profile ->
+                showAccountDialog = false
+                onSwitchProfile(profile)
+            },
+            onSignOut = {
+                showAccountDialog = false
+                onSignOutClick()
+            },
+            onDismiss = { showAccountDialog = false }
+        )
     }
 }

@@ -3,10 +3,23 @@ package com.rockzz.music.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Home
@@ -14,8 +27,6 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -26,8 +37,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -47,6 +64,9 @@ import com.rockzz.music.ui.screens.NowPlayingScreen
 import com.rockzz.music.ui.screens.SearchScreen
 import com.rockzz.music.ui.screens.YouTubeSignInScreen
 import com.rockzz.music.ui.screens.clearWebViewCookies
+import com.rockzz.music.ui.theme.LiquidMeshBackground
+import com.rockzz.music.ui.theme.liquidGlass
+import com.rockzz.music.ui.theme.rememberArtworkAmbientColors
 import com.rockzz.music.ui.viewmodel.CollectionViewModel
 import com.rockzz.music.ui.viewmodel.HomeViewModel
 import com.rockzz.music.ui.viewmodel.MainViewModel
@@ -75,6 +95,7 @@ fun RockzzAppRoot(
     val likedTracks by mainViewModel.likedTracks.collectAsStateWithLifecycle()
     val recentTracks by mainViewModel.recentTracks.collectAsStateWithLifecycle()
     val account by mainViewModel.account.collectAsStateWithLifecycle()
+    val availableProfiles by mainViewModel.availableProfiles.collectAsStateWithLifecycle()
     val ytPlaylists by mainViewModel.ytPlaylists.collectAsStateWithLifecycle()
     val isLoadingYtPlaylists by mainViewModel.isLoadingYtPlaylists.collectAsStateWithLifecycle()
 
@@ -82,6 +103,8 @@ fun RockzzAppRoot(
     var showNowPlaying by remember { mutableStateOf(false) }
     var showSignIn by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val ambientColors = rememberArtworkAmbientColors(playbackState.currentTrack?.thumbnailUrl)
 
     LaunchedEffect(playbackState.errorMessage) {
         val msg = playbackState.errorMessage ?: return@LaunchedEffect
@@ -108,27 +131,30 @@ fun RockzzAppRoot(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        LiquidMeshBackground(
+            primaryGlow = ambientColors.primary,
+            secondaryGlow = ambientColors.secondary
+        )
+
         Scaffold(
+            containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                Column {
+                Column(modifier = Modifier.navigationBarsPadding()) {
                     MiniPlayer(
                         playbackState = playbackState,
+                        accentColor = ambientColors.primary,
                         onPlayPause = mainViewModel::playPause,
                         onSkipNext = mainViewModel::skipNext,
                         onClick = { showNowPlaying = true }
                     )
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                        TopLevelRoute.entries.forEach { tab ->
-                            val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateToTopLevel(tab.route) },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) }
-                            )
-                        }
-                    }
+                    LiquidBottomDock(
+                        currentRoute = TopLevelRoute.entries.firstOrNull { tab ->
+                            currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                        },
+                        accentColor = ambientColors.primary,
+                        onSelect = { navigateToTopLevel(it.route) }
+                    )
                 }
             }
         ) { innerPadding ->
@@ -137,24 +163,30 @@ fun RockzzAppRoot(
                 startDestination = TopLevelRoute.HOME.route,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .padding(top = innerPadding.calculateTopPadding())
             ) {
                 composable(TopLevelRoute.HOME.route) {
                     val homeViewModel: HomeViewModel = hiltViewModel()
                     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
 
-                    LaunchedEffect(account.isSignedIn) {
+                    LaunchedEffect(account.isSignedIn, account.pageId) {
                         homeViewModel.loadHome()
                     }
 
                     HomeScreen(
                         uiState = homeState,
                         account = account,
+                        availableProfiles = availableProfiles,
                         recentTracks = recentTracks,
                         currentTrackId = playbackState.currentTrack?.id,
                         likedTrackIds = likedIds,
                         onRefresh = homeViewModel::loadHome,
                         onSignInClick = { showSignIn = true },
+                        onSwitchProfile = { profile ->
+                            mainViewModel.switchProfile(profile) {
+                                homeViewModel.loadHome()
+                            }
+                        },
                         onSignOutClick = {
                             clearWebViewCookies()
                             mainViewModel.signOut {
@@ -190,12 +222,14 @@ fun RockzzAppRoot(
                 composable(TopLevelRoute.LIBRARY.route) {
                     LibraryScreen(
                         account = account,
+                        availableProfiles = availableProfiles,
                         ytPlaylists = ytPlaylists,
                         isLoadingYtPlaylists = isLoadingYtPlaylists,
                         likedTracks = likedTracks,
                         recentTracks = recentTracks,
                         currentTrackId = playbackState.currentTrack?.id,
                         onSignInClick = { showSignIn = true },
+                        onSwitchProfile = { profile -> mainViewModel.switchProfile(profile) },
                         onSignOutClick = {
                             clearWebViewCookies()
                             mainViewModel.signOut()
@@ -248,6 +282,7 @@ fun RockzzAppRoot(
         ) {
             NowPlayingScreen(
                 playbackState = playbackState,
+                ambientColors = ambientColors,
                 likedTrackIds = likedIds,
                 onClose = { showNowPlaying = false },
                 onPlayPause = mainViewModel::playPause,
@@ -272,12 +307,83 @@ fun RockzzAppRoot(
         ) {
             YouTubeSignInScreen(
                 onClose = { showSignIn = false },
-                onSignedInCookie = { cookie ->
-                    mainViewModel.signInWithCookie(cookie) {
+                onSignedIn = { cookie, pageId ->
+                    mainViewModel.signInWithCookie(cookie, pageId) {
                         showSignIn = false
                     }
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun LiquidBottomDock(
+    currentRoute: TopLevelRoute?,
+    accentColor: Color,
+    onSelect: (TopLevelRoute) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .liquidGlass(
+                shape = RoundedCornerShape(30.dp),
+                accent = accentColor,
+                fillAlpha = 0.72f
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TopLevelRoute.entries.forEach { tab ->
+            val selected = currentRoute == tab
+            val interactionSource = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .then(
+                        if (selected) {
+                            Modifier
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            accentColor.copy(alpha = 0.34f),
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)
+                                        )
+                                    )
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = { onSelect(tab) }
+                    )
+                    .padding(horizontal = if (selected) 16.dp else 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = tab.label,
+                    tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+                AnimatedVisibility(visible = selected) {
+                    Row {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
         }
     }
 }

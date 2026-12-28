@@ -7,6 +7,7 @@ import com.rockzz.music.domain.model.EqualizerState
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.domain.model.YouTubeAccount
+import com.rockzz.music.domain.model.YouTubeProfileOption
 import com.rockzz.music.playback.EqualizerManager
 import com.rockzz.music.playback.PlaybackController
 import com.rockzz.music.playback.PlaybackUiState
@@ -39,6 +40,9 @@ class MainViewModel @Inject constructor(
     val account: StateFlow<YouTubeAccount> = musicRepository.account
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), YouTubeAccount())
 
+    private val _availableProfiles = MutableStateFlow<List<YouTubeProfileOption>>(emptyList())
+    val availableProfiles: StateFlow<List<YouTubeProfileOption>> = _availableProfiles.asStateFlow()
+
     private val _ytPlaylists = MutableStateFlow<List<MediaCollection>>(emptyList())
     val ytPlaylists: StateFlow<List<MediaCollection>> = _ytPlaylists.asStateFlow()
 
@@ -49,17 +53,29 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             musicRepository.account.collectLatest { acc ->
                 if (acc.isSignedIn) {
+                    refreshAvailableProfiles()
                     refreshYouTubePlaylists()
                 } else {
+                    _availableProfiles.value = emptyList()
                     _ytPlaylists.value = emptyList()
                 }
             }
         }
     }
 
-    fun signInWithCookie(cookie: String, onComplete: () -> Unit) {
+    fun signInWithCookie(cookie: String, pageId: String = "", onComplete: () -> Unit) {
         viewModelScope.launch {
-            musicRepository.signInWithCookie(cookie)
+            musicRepository.signInWithCookie(cookie, pageId)
+            refreshAvailableProfiles()
+            onComplete()
+        }
+    }
+
+    fun switchProfile(profile: YouTubeProfileOption, onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            musicRepository.switchProfile(profile)
+            refreshAvailableProfiles()
+            refreshYouTubePlaylists()
             onComplete()
         }
     }
@@ -67,8 +83,16 @@ class MainViewModel @Inject constructor(
     fun signOut(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             musicRepository.signOut()
+            _availableProfiles.value = emptyList()
             _ytPlaylists.value = emptyList()
             onComplete()
+        }
+    }
+
+    fun refreshAvailableProfiles() {
+        viewModelScope.launch {
+            musicRepository.getAvailableProfiles()
+                .onSuccess { profiles -> _availableProfiles.value = profiles }
         }
     }
 
