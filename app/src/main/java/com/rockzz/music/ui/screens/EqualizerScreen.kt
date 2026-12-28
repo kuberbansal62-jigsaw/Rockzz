@@ -250,6 +250,7 @@ private fun FrequencyCurveGraph(
     }
 
     val primary = if (enabled) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f)
+    val secondary = if (enabled) MaterialTheme.colorScheme.secondary else Color.White.copy(alpha = 0.30f)
     val tertiary = if (enabled) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.25f)
 
     Canvas(modifier = modifier) {
@@ -307,7 +308,7 @@ private fun FrequencyCurveGraph(
         drawPath(
             path = linePath,
             brush = Brush.horizontalGradient(
-                listOf(primary, MaterialTheme.colorScheme.secondary, tertiary, RockzzMint)
+                listOf(primary, secondary, tertiary, RockzzMint)
             ),
             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
         )
