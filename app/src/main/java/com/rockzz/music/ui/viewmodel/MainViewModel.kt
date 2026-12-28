@@ -3,7 +3,10 @@ package com.rockzz.music.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rockzz.music.data.MusicRepository
+import com.rockzz.music.data.local.OfflinePreferences
 import com.rockzz.music.data.lyrics.LyricsRepository
+import com.rockzz.music.data.offline.OfflineDownloadManager
+import com.rockzz.music.domain.model.DownloadState
 import com.rockzz.music.domain.model.EqualizerState
 import com.rockzz.music.domain.model.LyricsResult
 import com.rockzz.music.domain.model.MediaCollection
@@ -37,7 +40,8 @@ class MainViewModel @Inject constructor(
     private val playbackController: PlaybackController,
     private val equalizerManager: EqualizerManager,
     private val musicRepository: MusicRepository,
-    private val lyricsRepository: LyricsRepository
+    private val lyricsRepository: LyricsRepository,
+    private val offlineDownloadManager: OfflineDownloadManager
 ) : ViewModel() {
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
@@ -48,6 +52,24 @@ class MainViewModel @Inject constructor(
 
     val recentTracks: StateFlow<List<Track>> = musicRepository.recentTracks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val offlineTracks: StateFlow<List<Track>> = offlineDownloadManager.offlineDisplayTracks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val offlineTrackIds: StateFlow<Set<String>> = offlineDownloadManager.offlineDisplayTracks
+        .map { list -> list.map { it.id }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val downloadStates: StateFlow<Map<String, DownloadState>> = offlineDownloadManager.downloadStates
+    val downloadsBytes: StateFlow<Long> = offlineDownloadManager.downloadsBytes
+    val smartCacheBytes: StateFlow<Long> = offlineDownloadManager.smartCacheBytes
+
+    val maxOfflineStorageMb: StateFlow<Int> = offlineDownloadManager.maxStorageMb
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            OfflinePreferences.DEFAULT_MAX_STORAGE_MB
+        )
 
     val account: StateFlow<YouTubeAccount> = musicRepository.account
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), YouTubeAccount())
@@ -87,6 +109,27 @@ class MainViewModel @Inject constructor(
                         loadLyricsForTrack(track)
                     }
                 }
+        }
+    }
+
+    fun downloadTrack(track: Track) = offlineDownloadManager.startDownload(track)
+
+    fun deleteDownload(videoId: String) = offlineDownloadManager.deleteDownload(videoId)
+
+    fun clearAllDownloads() = offlineDownloadManager.clearAllDownloads()
+
+    fun clearSmartCache() = offlineDownloadManager.clearSmartCache()
+
+    fun refreshStorageMetrics() = offlineDownloadManager.refreshStorageMetrics()
+
+    fun setMaxOfflineStorageMb(mb: Int) = offlineDownloadManager.setMaxStorageMb(mb)
+
+    fun downloadStateFor(trackId: String): DownloadState {
+        downloadStates.value[trackId]?.let { return it }
+        return if (trackId in offlineTrackIds.value) {
+            DownloadState.Downloaded
+        } else {
+            DownloadState.NotDownloaded
         }
     }
 

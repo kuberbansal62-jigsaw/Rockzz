@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.rockzz.music.domain.model.DownloadState
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.domain.model.YouTubeAccount
@@ -78,7 +79,10 @@ fun HomeScreen(
     onPlayNext: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
     onOpenCollection: (MediaCollection) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    downloadStateFor: (String) -> DownloadState = { DownloadState.NotDownloaded },
+    onDownloadTrack: (Track) -> Unit = {},
+    onRemoveDownload: (String) -> Unit = {}
 ) {
     var showAccountDialog by remember { mutableStateOf(false) }
 
@@ -235,23 +239,6 @@ fun HomeScreen(
                         }
                     }
 
-                    if (recentTracks.size > 1) {
-                        item(key = "recent_header") {
-                            SectionHeader("Jump Back In")
-                        }
-                        items(recentTracks.take(4), key = { "recent_${it.id}" }) { track ->
-                            TrackRow(
-                                track = track,
-                                isPlaying = track.id == currentTrackId,
-                                isLiked = track.id in likedTrackIds,
-                                onClick = { onPlayTrack(track, recentTracks) },
-                                onToggleLike = { onToggleLike(track) },
-                                onPlayNext = { onPlayNext(track) },
-                                onAddToQueue = { onAddToQueue(track) }
-                            )
-                        }
-                    }
-
                     uiState.sections.forEachIndexed { idx, section ->
                         item(key = "header_${idx}_${section.title}") {
                             SectionHeader(section.title)
@@ -285,10 +272,13 @@ fun HomeScreen(
                                     track = track,
                                     isPlaying = track.id == currentTrackId,
                                     isLiked = track.id in likedTrackIds,
+                                    downloadState = downloadStateFor(track.id),
                                     onClick = { onPlayTrack(track, section.tracks) },
                                     onToggleLike = { onToggleLike(track) },
                                     onPlayNext = { onPlayNext(track) },
-                                    onAddToQueue = { onAddToQueue(track) }
+                                    onAddToQueue = { onAddToQueue(track) },
+                                    onDownloadClick = { onDownloadTrack(track) },
+                                    onRemoveDownload = { onRemoveDownload(track.id) }
                                 )
                             }
                         }

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.rockzz.music.domain.model.DownloadState
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.ui.components.ArtworkImage
@@ -64,7 +65,10 @@ fun CollectionDetailScreen(
     onToggleLike: (Track) -> Unit,
     onPlayNext: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    downloadStateFor: (String) -> DownloadState = { DownloadState.NotDownloaded },
+    onDownloadTrack: (Track) -> Unit = {},
+    onRemoveDownload: (String) -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -267,10 +271,13 @@ fun CollectionDetailScreen(
                             track = track,
                             isPlaying = track.id == currentTrackId,
                             isLiked = track.id in likedTrackIds,
+                            downloadState = downloadStateFor(track.id),
                             onClick = { onPlayTrack(track, detail.tracks) },
                             onToggleLike = { onToggleLike(track) },
                             onPlayNext = { onPlayNext(track) },
-                            onAddToQueue = { onAddToQueue(track) }
+                            onAddToQueue = { onAddToQueue(track) },
+                            onDownloadClick = { onDownloadTrack(track) },
+                            onRemoveDownload = { onRemoveDownload(track.id) }
                         )
                     }
 

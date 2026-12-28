@@ -1,6 +1,7 @@
 package com.rockzz.music.data.lyrics
 
 import com.rockzz.music.data.innertube.InnerTubeClient
+import com.rockzz.music.data.offline.OfflineStorage
 import com.rockzz.music.domain.model.LyricsResult
 import com.rockzz.music.domain.model.Track
 import io.ktor.client.HttpClient
@@ -25,12 +26,18 @@ import kotlin.math.abs
 class LyricsRepository @Inject constructor(
     private val httpClient: HttpClient,
     private val json: Json,
-    private val innerTubeClient: InnerTubeClient
+    private val innerTubeClient: InnerTubeClient,
+    private val offlineStorage: OfflineStorage
 ) {
     private val cache = ConcurrentHashMap<String, LyricsResult>()
 
     suspend fun getLyrics(track: Track): Result<LyricsResult> {
         cache[track.id]?.let { return Result.success(it) }
+
+        offlineStorage.readLyrics(track.id)?.let { offline ->
+            cache[track.id] = offline
+            return Result.success(offline)
+        }
 
         val cleanTitle = LyricsParser.cleanTitle(track.title)
         val cleanArtist = LyricsParser.cleanArtist(track.artist)

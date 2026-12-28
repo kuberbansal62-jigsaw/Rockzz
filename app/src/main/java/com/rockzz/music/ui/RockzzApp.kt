@@ -94,6 +94,12 @@ fun RockzzAppRoot(
     val eqState by mainViewModel.equalizerState.collectAsStateWithLifecycle()
     val likedTracks by mainViewModel.likedTracks.collectAsStateWithLifecycle()
     val recentTracks by mainViewModel.recentTracks.collectAsStateWithLifecycle()
+    val offlineTracks by mainViewModel.offlineTracks.collectAsStateWithLifecycle()
+    val offlineTrackIds by mainViewModel.offlineTrackIds.collectAsStateWithLifecycle()
+    val downloadStates by mainViewModel.downloadStates.collectAsStateWithLifecycle()
+    val downloadsBytes by mainViewModel.downloadsBytes.collectAsStateWithLifecycle()
+    val smartCacheBytes by mainViewModel.smartCacheBytes.collectAsStateWithLifecycle()
+    val maxOfflineStorageMb by mainViewModel.maxOfflineStorageMb.collectAsStateWithLifecycle()
     val account by mainViewModel.account.collectAsStateWithLifecycle()
     val availableProfiles by mainViewModel.availableProfiles.collectAsStateWithLifecycle()
     val ytPlaylists by mainViewModel.ytPlaylists.collectAsStateWithLifecycle()
@@ -101,6 +107,14 @@ fun RockzzAppRoot(
     val lyricsState by mainViewModel.lyricsState.collectAsStateWithLifecycle()
 
     val likedIds = remember(likedTracks) { likedTracks.map { it.id }.toSet() }
+    fun downloadStateOf(trackId: String): com.rockzz.music.domain.model.DownloadState {
+        downloadStates[trackId]?.let { return it }
+        return if (trackId in offlineTrackIds) {
+            com.rockzz.music.domain.model.DownloadState.Downloaded
+        } else {
+            com.rockzz.music.domain.model.DownloadState.NotDownloaded
+        }
+    }
     var showNowPlaying by remember { mutableStateOf(false) }
     var showSignIn by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -198,7 +212,10 @@ fun RockzzAppRoot(
                         onToggleLike = mainViewModel::toggleLike,
                         onPlayNext = mainViewModel::playNext,
                         onAddToQueue = mainViewModel::addToQueue,
-                        onOpenCollection = { openCollection(it.id) }
+                        onOpenCollection = { openCollection(it.id) },
+                        downloadStateFor = ::downloadStateOf,
+                        onDownloadTrack = mainViewModel::downloadTrack,
+                        onRemoveDownload = mainViewModel::deleteDownload
                     )
                 }
 
@@ -216,7 +233,10 @@ fun RockzzAppRoot(
                         onToggleLike = mainViewModel::toggleLike,
                         onPlayNext = mainViewModel::playNext,
                         onAddToQueue = mainViewModel::addToQueue,
-                        onOpenCollection = { openCollection(it.id) }
+                        onOpenCollection = { openCollection(it.id) },
+                        downloadStateFor = ::downloadStateOf,
+                        onDownloadTrack = mainViewModel::downloadTrack,
+                        onRemoveDownload = mainViewModel::deleteDownload
                     )
                 }
 
@@ -228,6 +248,11 @@ fun RockzzAppRoot(
                         isLoadingYtPlaylists = isLoadingYtPlaylists,
                         likedTracks = likedTracks,
                         recentTracks = recentTracks,
+                        offlineTracks = offlineTracks,
+                        downloadsBytes = downloadsBytes,
+                        smartCacheBytes = smartCacheBytes,
+                        maxStorageMb = maxOfflineStorageMb,
+                        downloadStateFor = ::downloadStateOf,
                         currentTrackId = playbackState.currentTrack?.id,
                         onSignInClick = { showSignIn = true },
                         onSwitchProfile = { profile -> mainViewModel.switchProfile(profile) },
@@ -240,7 +265,12 @@ fun RockzzAppRoot(
                         onPlayTrack = mainViewModel::playTrack,
                         onToggleLike = mainViewModel::toggleLike,
                         onPlayNext = mainViewModel::playNext,
-                        onAddToQueue = mainViewModel::addToQueue
+                        onAddToQueue = mainViewModel::addToQueue,
+                        onDownloadTrack = mainViewModel::downloadTrack,
+                        onDeleteDownload = mainViewModel::deleteDownload,
+                        onClearAllDownloads = mainViewModel::clearAllDownloads,
+                        onClearSmartCache = mainViewModel::clearSmartCache,
+                        onMaxStorageMbChange = mainViewModel::setMaxOfflineStorageMb
                     )
                 }
 
@@ -271,7 +301,10 @@ fun RockzzAppRoot(
                         onPlayTrack = mainViewModel::playTrack,
                         onToggleLike = mainViewModel::toggleLike,
                         onPlayNext = mainViewModel::playNext,
-                        onAddToQueue = mainViewModel::addToQueue
+                        onAddToQueue = mainViewModel::addToQueue,
+                        downloadStateFor = ::downloadStateOf,
+                        onDownloadTrack = mainViewModel::downloadTrack,
+                        onRemoveDownload = mainViewModel::deleteDownload
                     )
                 }
             }
@@ -287,6 +320,8 @@ fun RockzzAppRoot(
                 lyricsState = lyricsState,
                 ambientColors = ambientColors,
                 likedTrackIds = likedIds,
+                downloadState = playbackState.currentTrack?.id?.let(::downloadStateOf)
+                    ?: com.rockzz.music.domain.model.DownloadState.NotDownloaded,
                 onClose = { showNowPlaying = false },
                 onPlayPause = mainViewModel::playPause,
                 onSkipNext = mainViewModel::skipNext,
@@ -295,6 +330,8 @@ fun RockzzAppRoot(
                 onToggleShuffle = mainViewModel::toggleShuffle,
                 onCycleRepeat = mainViewModel::cycleRepeatMode,
                 onToggleLike = mainViewModel::toggleLike,
+                onDownloadClick = mainViewModel::downloadTrack,
+                onRemoveDownload = { mainViewModel.deleteDownload(it.id) },
                 onRetryLyrics = mainViewModel::retryLyrics,
                 onOpenEqualizer = {
                     showNowPlaying = false

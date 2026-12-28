@@ -10,8 +10,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -19,6 +22,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.rockzz.music.MainActivity
 import com.rockzz.music.data.MusicRepository
+import com.rockzz.music.data.offline.OfflineStorage
 import com.rockzz.music.domain.model.Track
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +50,12 @@ class RockzzPlaybackService : MediaSessionService() {
     @Inject
     lateinit var okHttpClient: OkHttpClient
 
+    @Inject
+    lateinit var offlineStorage: OfflineStorage
+
+    @Inject
+    lateinit var simpleCache: SimpleCache
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var mediaSession: MediaSession? = null
     private val retried403Ids: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -55,30 +65,47 @@ class RockzzPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        // Share the exact same IPv4-first OkHttpClient as InnerTubeClient so
-        // /player and googlevideo.com always resolve on the same IP family.
-        val httpFactory = OkHttpDataSource.Factory(okHttpClient)
+        // Share the exact same IPv4-first OkHttpClient as InnerTubeClient,
+        // backed by Media3 SimpleCache for smart streaming caching and
+        // DefaultDataSource so explicitly downloaded file:// tracks play offline.
+        val okHttpFactory = OkHttpDataSource.Factory(okHttpClient)
+        val cacheFactory = CacheDataSource.Factory()
+            .setCache(simpleCache)
+            .setUpstreamDataSourceFactory(okHttpFactory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val dataSourceFactory = DefaultDataSource.Factory(this, cacheFactory)
 
-        val resolvingFactory = ResolvingDataSource.Factory(httpFactory) { dataSpec ->
+        val resolvingFactory = ResolvingDataSource.Factory(dataSourceFactory) { dataSpec ->
             val uri = dataSpec.uri
             if (uri.scheme == SCHEME_ROCKZZ && uri.host == HOST_TRACK) {
                 val videoId = uri.lastPathSegment
                     ?: throw IOException("Missing video ID in $uri")
-                val streamInfo = try {
-                    runBlocking { musicRepository.resolveStream(videoId).getOrThrow() }
-                } catch (e: IOException) {
-                    throw e
-                } catch (e: Exception) {
-                    throw IOException(e.message ?: "Failed to resolve stream for $videoId", e)
+
+                // Prefer local offline download (zero network needed)
+                val offlineFile = offlineStorage.findExistingAudioFile(videoId)
+                if (offlineFile != null) {
+                    dataSpec.buildUpon()
+                        .setUri(Uri.fromFile(offlineFile))
+                        .build()
+                } else {
+                    val streamInfo = try {
+                        runBlocking { musicRepository.resolveStream(videoId).getOrThrow() }
+                    } catch (e: IOException) {
+                        throw e
+                    } catch (e: Exception) {
+                        throw IOException(e.message ?: "Failed to resolve stream for $videoId", e)
+                    }
+                    if (streamInfo.clientName.isNotBlank()) {
+                        lastClientByTrack[videoId] = streamInfo.clientName
+                    }
+                    val builder = dataSpec.buildUpon()
+                        .setUri(Uri.parse(streamInfo.url))
+                        .setKey(videoId)
+                    if (streamInfo.userAgent.isNotBlank()) {
+                        builder.setHttpRequestHeaders(mapOf("User-Agent" to streamInfo.userAgent))
+                    }
+                    builder.build()
                 }
-                if (streamInfo.clientName.isNotBlank()) {
-                    lastClientByTrack[videoId] = streamInfo.clientName
-                }
-                val builder = dataSpec.buildUpon().setUri(Uri.parse(streamInfo.url))
-                if (streamInfo.userAgent.isNotBlank()) {
-                    builder.setHttpRequestHeaders(mapOf("User-Agent" to streamInfo.userAgent))
-                }
-                builder.build()
             } else {
                 dataSpec
             }

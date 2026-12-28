@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -82,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
 import com.rockzz.music.data.lyrics.LyricsParser
+import com.rockzz.music.domain.model.DownloadState
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.playback.PlaybackUiState
 import com.rockzz.music.ui.components.ArtworkImage
@@ -102,6 +105,7 @@ fun NowPlayingScreen(
     lyricsState: LyricsUiState,
     ambientColors: ArtworkAmbientColors,
     likedTrackIds: Set<String>,
+    downloadState: DownloadState,
     onClose: () -> Unit,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -110,6 +114,8 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleLike: (Track) -> Unit,
+    onDownloadClick: (Track) -> Unit,
+    onRemoveDownload: (Track) -> Unit,
     onRetryLyrics: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onSelectQueueIndex: (Int) -> Unit,
@@ -495,7 +501,7 @@ fun NowPlayingScreen(
                             fillAlpha = 0.72f
                         )
                         .clickable(onClick = onOpenEqualizer)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -506,11 +512,76 @@ fun NowPlayingScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Equalizer",
+                        text = "EQ",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
                     )
+                }
+
+                if (track != null) {
+                    val isDownloaded = downloadState is DownloadState.Downloaded
+                    val isDownloading = downloadState is DownloadState.Downloading
+                    Row(
+                        modifier = Modifier
+                            .liquidGlass(
+                                shape = CircleShape,
+                                accent = if (isDownloaded) RockzzMint else RockzzTertiary,
+                                secondaryAccent = ambientColors.primary,
+                                fillAlpha = 0.72f
+                            )
+                            .clickable(enabled = !isDownloading) {
+                                if (isDownloaded) onRemoveDownload(track) else onDownloadClick(track)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        when (downloadState) {
+                            is DownloadState.Downloading -> {
+                                CircularProgressIndicator(
+                                    progress = { downloadState.progress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = RockzzTertiary
+                                )
+                                Text(
+                                    text = "${(downloadState.progress * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+                            is DownloadState.Downloaded -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.DownloadDone,
+                                    contentDescription = "Remove offline download",
+                                    tint = RockzzMint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Saved",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+                            else -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = "Download for offline",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Save",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

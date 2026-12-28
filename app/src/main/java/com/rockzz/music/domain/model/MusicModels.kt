@@ -86,13 +86,32 @@ data class YouTubeProfileOption(
     val isSelected: Boolean
 )
 
+@Serializable
 data class LyricLine(
     val timeMs: Long,
     val text: String
 )
 
+@Serializable
 data class LyricsResult(
     val lines: List<LyricLine> = emptyList(),
     val isSynced: Boolean = false,
     val source: String = ""
 )
+
+@Serializable
+data class OfflineTrack(
+    val track: Track,
+    val audioFileName: String,
+    val artworkFileName: String = "",
+    val hasLyrics: Boolean = false,
+    val sizeBytes: Long = 0L,
+    val downloadedAtEpochMs: Long = 0L
+)
+
+sealed interface DownloadState {
+    data object NotDownloaded : DownloadState
+    data class Downloading(val progress: Float) : DownloadState
+    data object Downloaded : DownloadState
+    data class Failed(val message: String) : DownloadState
+}

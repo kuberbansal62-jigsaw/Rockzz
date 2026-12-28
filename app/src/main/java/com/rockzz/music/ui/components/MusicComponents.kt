@@ -17,6 +17,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.rockzz.music.domain.model.CollectionType
+import com.rockzz.music.domain.model.DownloadState
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.playback.PlaybackUiState
@@ -103,7 +107,10 @@ fun TrackRow(
     onToggleLike: () -> Unit,
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    downloadState: DownloadState = DownloadState.NotDownloaded,
+    onDownloadClick: (() -> Unit)? = null,
+    onRemoveDownload: (() -> Unit)? = null
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -169,13 +176,38 @@ fun TrackRow(
                     append(formatDuration(track.durationMs))
                 }
             }
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                when (downloadState) {
+                    is DownloadState.Downloaded -> {
+                        Icon(
+                            imageVector = Icons.Rounded.DownloadDone,
+                            contentDescription = "Available offline",
+                            tint = RockzzMint,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .padding(end = 3.dp)
+                        )
+                    }
+                    is DownloadState.Downloading -> {
+                        CircularProgressIndicator(
+                            progress = { downloadState.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .size(13.dp)
+                                .padding(end = 3.dp),
+                            strokeWidth = 1.8.dp,
+                            color = RockzzTertiary
+                        )
+                    }
+                    else -> Unit
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         IconButton(onClick = onToggleLike) {
@@ -214,6 +246,37 @@ fun TrackRow(
                         onAddToQueue()
                     }
                 )
+                if (downloadState is DownloadState.Downloaded && onRemoveDownload != null) {
+                    DropdownMenuItem(
+                        text = { Text("Remove download") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onRemoveDownload()
+                        }
+                    )
+                } else if (onDownloadClick != null) {
+                    DropdownMenuItem(
+                        text = { Text("Download for offline") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = RockzzMint
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onDownloadClick()
+                        }
+                    )
+                }
             }
         }
     }

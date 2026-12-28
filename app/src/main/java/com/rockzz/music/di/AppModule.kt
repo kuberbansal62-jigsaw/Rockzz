@@ -1,9 +1,14 @@
 package com.rockzz.music.di
 
 import android.content.Context
+import androidx.annotation.OptIn
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,6 +22,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import java.io.File
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
@@ -73,4 +79,17 @@ object AppModule {
     @Singleton
     fun provideDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
         context.rockzzDataStore
+
+    @Provides
+    @Singleton
+    @OptIn(UnstableApi::class)
+    fun provideSimpleCache(@ApplicationContext context: Context): SimpleCache {
+        val cacheDir = File(context.cacheDir, "rockzz_stream_cache").apply { mkdirs() }
+        val maxBytes = 512L * 1024L * 1024L
+        return SimpleCache(
+            cacheDir,
+            LeastRecentlyUsedCacheEvictor(maxBytes),
+            StandaloneDatabaseProvider(context)
+        )
+    }
 }

@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.rockzz.music.domain.model.CollectionType
+import com.rockzz.music.domain.model.DownloadState
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.SearchFilter
 import com.rockzz.music.domain.model.Track
@@ -75,7 +76,10 @@ fun SearchScreen(
     onPlayNext: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
     onOpenCollection: (MediaCollection) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    downloadStateFor: (String) -> DownloadState = { DownloadState.NotDownloaded },
+    onDownloadTrack: (Track) -> Unit = {},
+    onRemoveDownload: (String) -> Unit = {}
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -304,10 +308,13 @@ fun SearchScreen(
                                 track = track,
                                 isPlaying = track.id == currentTrackId,
                                 isLiked = track.id in likedTrackIds,
+                                downloadState = downloadStateFor(track.id),
                                 onClick = { onPlayTrack(track, uiState.results.tracks) },
                                 onToggleLike = { onToggleLike(track) },
                                 onPlayNext = { onPlayNext(track) },
-                                onAddToQueue = { onAddToQueue(track) }
+                                onAddToQueue = { onAddToQueue(track) },
+                                onDownloadClick = { onDownloadTrack(track) },
+                                onRemoveDownload = { onRemoveDownload(track.id) }
                             )
                         }
                     }
