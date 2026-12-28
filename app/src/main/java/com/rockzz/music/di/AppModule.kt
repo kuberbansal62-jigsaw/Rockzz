@@ -18,6 +18,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.net.Inet6Address
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -40,9 +41,10 @@ object AppModule {
     fun provideOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
         // Keep InnerTube /player and googlevideo.com on the same IP family (IPv4 preferred,
         // IPv6 fallback) to prevent carrier IP-mismatch HTTP 403 responses on mobile networks.
-        .dns { hostname ->
-            Dns.SYSTEM.lookup(hostname).sortedBy { it is Inet6Address }
-        }
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                Dns.SYSTEM.lookup(hostname).sortedBy { it is Inet6Address }
+        })
         .retryOnConnectionFailure(true)
         .followRedirects(true)
         .followSslRedirects(true)
