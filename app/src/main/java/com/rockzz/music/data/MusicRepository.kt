@@ -1,13 +1,16 @@
 package com.rockzz.music.data
 
 import com.rockzz.music.data.innertube.InnerTubeClient
+import com.rockzz.music.data.local.AccountPreferences
 import com.rockzz.music.data.local.LibraryPreferences
 import com.rockzz.music.domain.model.CollectionDetail
 import com.rockzz.music.domain.model.HomeSection
+import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.SearchFilter
 import com.rockzz.music.domain.model.SearchResults
 import com.rockzz.music.domain.model.StreamInfo
 import com.rockzz.music.domain.model.Track
+import com.rockzz.music.domain.model.YouTubeAccount
 import kotlinx.coroutines.flow.Flow
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -16,12 +19,14 @@ import javax.inject.Singleton
 @Singleton
 class MusicRepository @Inject constructor(
     private val innerTubeClient: InnerTubeClient,
-    private val libraryPreferences: LibraryPreferences
+    private val libraryPreferences: LibraryPreferences,
+    private val accountPreferences: AccountPreferences
 ) {
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
 
     val likedTracks: Flow<List<Track>> = libraryPreferences.likedTracks
     val recentTracks: Flow<List<Track>> = libraryPreferences.recentTracks
+    val account: Flow<YouTubeAccount> = accountPreferences.account
 
     suspend fun getHomeSections(): Result<List<HomeSection>> =
         innerTubeClient.fetchHomeSections()
@@ -31,6 +36,18 @@ class MusicRepository @Inject constructor(
 
     suspend fun getCollectionDetail(browseId: String): Result<CollectionDetail> =
         innerTubeClient.fetchCollectionDetail(browseId)
+
+    suspend fun getYouTubeLibraryPlaylists(): Result<List<MediaCollection>> =
+        innerTubeClient.fetchLibraryPlaylists()
+
+    suspend fun signInWithCookie(cookie: String): Result<YouTubeAccount> =
+        innerTubeClient.fetchAccountInfo(cookie).onSuccess { account ->
+            accountPreferences.saveAccount(account)
+        }
+
+    suspend fun signOut() {
+        accountPreferences.clearAccount()
+    }
 
     suspend fun resolveStream(videoId: String): Result<StreamInfo> {
         val now = System.currentTimeMillis()

@@ -1,10 +1,14 @@
 package com.rockzz.music.data.innertube
 
+import com.rockzz.music.data.local.AccountPreferences
 import com.rockzz.music.domain.model.CollectionDetail
+import com.rockzz.music.domain.model.CollectionType
 import com.rockzz.music.domain.model.HomeSection
+import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.SearchFilter
 import com.rockzz.music.domain.model.SearchResults
 import com.rockzz.music.domain.model.StreamInfo
+import com.rockzz.music.domain.model.YouTubeAccount
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -14,19 +18,25 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.random.Random
 
 @Singleton
 class InnerTubeClient @Inject constructor(
     private val httpClient: HttpClient,
-    private val json: Json
+    private val json: Json,
+    private val accountPreferences: AccountPreferences
 ) {
     private data class ClientProfile(
         val clientName: String,
@@ -34,24 +44,45 @@ class InnerTubeClient @Inject constructor(
         val userAgent: String,
         val osName: String? = null,
         val osVersion: String? = null,
-        val host: String = MUSIC_BASE_URL
+        val deviceMake: String? = null,
+        val deviceModel: String? = null,
+        val platform: String? = null,
+        val host: String = MUSIC_BASE_URL,
+        val useApiFormatV2: Boolean = false,
+        val needsVisitorData: Boolean = false
     )
 
     private val webRemix = ClientProfile(
         clientName = "WEB_REMIX",
-        clientVersion = "1.20250401.01.00",
+        clientVersion = "1.20260804.16.00",
         userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
         host = MUSIC_BASE_URL
     )
 
+    private val visionOsProfile = ClientProfile(
+        clientName = "VISIONOS",
+        clientVersion = "1.04",
+        userAgent = "com.google.ios.youtube/1.04 (RealityDevice17,1; U; CPU OS 26_6_0 like Mac OS X; en_US)",
+        osName = "visionOS",
+        osVersion = "26.6.0.23O770",
+        deviceMake = "Apple",
+        deviceModel = "RealityDevice17,1",
+        platform = "MOBILE",
+        host = GAPIS_BASE_URL,
+        useApiFormatV2 = true,
+        needsVisitorData = true
+    )
+
     private val playerProfiles = listOf(
+        visionOsProfile,
         ClientProfile(
             clientName = "ANDROID_VR",
             clientVersion = "1.60.19",
             userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
             osName = "Android",
             osVersion = "12L",
-            host = YOUTUBE_BASE_URL
+            host = YOUTUBE_BASE_URL,
+            needsVisitorData = true
         ),
         ClientProfile(
             clientName = "IOS",
@@ -59,7 +90,8 @@ class InnerTubeClient @Inject constructor(
             userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X)",
             osName = "iOS",
             osVersion = "18.3.1.22D72",
-            host = YOUTUBE_BASE_URL
+            host = YOUTUBE_BASE_URL,
+            needsVisitorData = true
         ),
         ClientProfile(
             clientName = "ANDROID",
@@ -67,9 +99,13 @@ class InnerTubeClient @Inject constructor(
             userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
             osName = "Android",
             osVersion = "14",
-            host = YOUTUBE_BASE_URL
+            host = YOUTUBE_BASE_URL,
+            needsVisitorData = true
         )
     )
+
+    private val visitorMutex = Mutex()
+    private val visitorCache = mutableMapOf<String, Pair<String, Long>>()
 
     suspend fun fetchHomeSections(): Result<List<HomeSection>> = runCatching {
         val body = buildJsonObject {
@@ -99,17 +135,60 @@ class InnerTubeClient @Inject constructor(
         InnerTubeParser.parseCollectionDetail(browseId, root)
     }
 
+    suspend fun fetchAccountInfo(cookie: String): Result<YouTubeAccount> = runCatching {
+        val body = buildJsonObject {
+            putContext(webRemix)
+        }
+        val root = postJson(
+            url = "${webRemix.host}/account/account_menu?prettyPrint=false",
+            profile = webRemix,
+            payload = body,
+            cookieOverride = cookie
+        )
+        InnerTubeParser.parseAccountMenu(root, cookie)
+            ?: YouTubeAccount(name = "YouTube Music", cookie = cookie)
+    }
+
+    suspend fun fetchLibraryPlaylists(): Result<List<MediaCollection>> = runCatching {
+        val body = buildJsonObject {
+            putContext(webRemix)
+            put("browseId", "FEmusic_liked_playlists")
+        }
+        val root = postJson("${webRemix.host}/browse?prettyPrint=false", webRemix, body)
+        val parsed = InnerTubeParser.parseLibraryPlaylists(root)
+        val likedMusic = MediaCollection(
+            id = "VLLM",
+            title = "Liked Music",
+            subtitle = "YouTube Music",
+            thumbnailUrl = "",
+            type = CollectionType.PLAYLIST
+        )
+        if (parsed.any { it.id == "VLLM" || it.id == "LM" }) {
+            parsed
+        } else {
+            listOf(likedMusic) + parsed
+        }
+    }
+
     suspend fun resolveAudioStream(videoId: String): Result<StreamInfo> {
         var lastError: Throwable? = null
         for (profile in playerProfiles) {
             val attempt = runCatching {
+                val visitorData = if (profile.needsVisitorData) {
+                    getOrFetchVisitorData(profile)
+                } else {
+                    null
+                }
+                val cpn = generateCpn()
                 val body = buildJsonObject {
-                    putContext(profile)
+                    putContext(profile, visitorData)
                     put("videoId", videoId)
+                    put("cpn", cpn)
                     put("contentCheckOk", true)
                     put("racyCheckOk", true)
                 }
-                val root = postJson("${profile.host}/player?prettyPrint=false", profile, body)
+                val url = "${profile.host}/player?prettyPrint=false&id=$videoId"
+                val root = postJson(url, profile, body)
                 InnerTubeParser.parsePlayerResponse(
                     videoId = videoId,
                     root = root,
@@ -124,18 +203,62 @@ class InnerTubeClient @Inject constructor(
         )
     }
 
+    private suspend fun getOrFetchVisitorData(profile: ClientProfile): String? {
+        return visitorMutex.withLock {
+            val now = System.currentTimeMillis()
+            visitorCache[profile.clientName]?.let { (existing, fetchedAt) ->
+                if (now - fetchedAt < VISITOR_TTL_MS) return@withLock existing
+            }
+            val body = buildJsonObject {
+                putContext(profile, visitorData = null)
+            }
+            val resp = runCatching {
+                postJson("$YOUTUBE_BASE_URL/visitor_id?prettyPrint=false", profile, body)
+            }.getOrNull()
+            val vd = (resp?.get("responseContext") as? JsonObject)
+                ?.get("visitorData")
+                ?.let { (it as? JsonPrimitive)?.contentOrNull }
+            if (!vd.isNullOrBlank()) {
+                visitorCache[profile.clientName] = vd to System.currentTimeMillis()
+            }
+            vd
+        }
+    }
+
     private suspend fun postJson(
         url: String,
         profile: ClientProfile,
-        payload: JsonObject
+        payload: JsonObject,
+        cookieOverride: String? = null
     ): JsonObject {
+        val activeCookie = if (profile.host == MUSIC_BASE_URL) {
+            cookieOverride ?: accountPreferences.getAccount().cookie.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+        val authHeader = activeCookie?.let { InnerTubeParser.computeSapiSidHash(it) }
+
         val response = httpClient.post(url) {
             contentType(ContentType.Application.Json)
             header(HttpHeaders.UserAgent, profile.userAgent)
-            header("X-YouTube-Client-Name", clientNameId(profile.clientName))
-            header("X-YouTube-Client-Version", profile.clientVersion)
-            header(HttpHeaders.Origin, "https://music.youtube.com")
-            header(HttpHeaders.Referrer, "https://music.youtube.com/")
+            if (profile.useApiFormatV2) {
+                header("X-Goog-Api-Format-Version", "2")
+            } else {
+                header("X-YouTube-Client-Name", clientNameId(profile.clientName))
+                header("X-YouTube-Client-Version", profile.clientVersion)
+            }
+            if (profile.host == MUSIC_BASE_URL) {
+                header(HttpHeaders.Origin, "https://music.youtube.com")
+                header(HttpHeaders.Referrer, "https://music.youtube.com/")
+                header("X-Origin", "https://music.youtube.com")
+            }
+            if (!activeCookie.isNullOrBlank()) {
+                header(HttpHeaders.Cookie, activeCookie)
+                if (!authHeader.isNullOrBlank()) {
+                    header(HttpHeaders.Authorization, authHeader)
+                }
+                header("X-Goog-AuthUser", "0")
+            }
             setBody(payload.toString())
         }
         val raw = response.bodyAsText()
@@ -146,7 +269,10 @@ class InnerTubeClient @Inject constructor(
             ?: throw IllegalStateException("Unexpected InnerTube response format")
     }
 
-    private fun kotlinx.serialization.json.JsonObjectBuilder.putContext(profile: ClientProfile) {
+    private fun kotlinx.serialization.json.JsonObjectBuilder.putContext(
+        profile: ClientProfile,
+        visitorData: String? = null
+    ) {
         val locale = Locale.getDefault()
         val hl = locale.language.ifBlank { "en" }
         val gl = locale.country.ifBlank { "US" }
@@ -158,12 +284,24 @@ class InnerTubeClient @Inject constructor(
                 put("gl", gl)
                 profile.osName?.let { put("osName", it) }
                 profile.osVersion?.let { put("osVersion", it) }
+                profile.deviceMake?.let { put("deviceMake", it) }
+                profile.deviceModel?.let { put("deviceModel", it) }
+                profile.platform?.let { put("platform", it) }
+                visitorData?.takeIf { it.isNotBlank() }?.let { put("visitorData", it) }
             }
+        }
+    }
+
+    private fun generateCpn(): String {
+        val alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+        return buildString(16) {
+            repeat(16) { append(alphabet[Random.nextInt(alphabet.length)]) }
         }
     }
 
     private fun clientNameId(name: String): String = when (name) {
         "WEB_REMIX" -> "67"
+        "VISIONOS" -> "101"
         "ANDROID_MUSIC" -> "21"
         "IOS_MUSIC" -> "26"
         "IOS" -> "5"
@@ -175,5 +313,7 @@ class InnerTubeClient @Inject constructor(
     companion object {
         private const val MUSIC_BASE_URL = "https://music.youtube.com/youtubei/v1"
         private const val YOUTUBE_BASE_URL = "https://www.youtube.com/youtubei/v1"
+        private const val GAPIS_BASE_URL = "https://youtubei.googleapis.com/youtubei/v1"
+        private const val VISITOR_TTL_MS = 60 * 60 * 1000L
     }
 }

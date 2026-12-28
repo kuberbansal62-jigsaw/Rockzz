@@ -7,6 +7,8 @@ import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.SearchResults
 import com.rockzz.music.domain.model.StreamInfo
 import com.rockzz.music.domain.model.Track
+import com.rockzz.music.domain.model.YouTubeAccount
+import java.security.MessageDigest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -210,6 +212,95 @@ object InnerTubeParser {
                 userAgent = userAgent
             )
         )
+    }
+
+    fun parseAccountMenu(root: JsonObject, cookie: String): YouTubeAccount? {
+        val actions = root.arr("actions") ?: return null
+        for (action in actions) {
+            val header = action.obj()
+                ?.obj("openPopupAction")
+                ?.obj("popup")
+                ?.obj("multiPageMenuRenderer")
+                ?.obj("header")
+                ?.obj("activeAccountHeaderRenderer")
+                ?: continue
+
+            val name = header.obj("accountName")?.runsText().orEmpty().ifBlank { "YouTube Music" }
+            val handle = header.obj("channelHandle")?.runsText().orEmpty()
+            val avatar = header.obj("accountPhoto")
+                ?.arr("thumbnails")
+                ?.lastOrNull()?.obj()
+                ?.str("url")
+                .orEmpty()
+
+            return YouTubeAccount(
+                name = name,
+                handle = handle,
+                avatarUrl = avatar,
+                cookie = cookie
+            )
+        }
+        return null
+    }
+
+    fun parseLibraryPlaylists(root: JsonObject): List<MediaCollection> {
+        val collections = mutableListOf<MediaCollection>()
+        val sectionList = root
+            .obj("contents")
+            ?.obj("singleColumnBrowseResultsRenderer")
+            ?.arr("tabs")
+            ?.firstOrNull()?.obj()
+            ?.obj("tabRenderer")
+            ?.obj("content")
+            ?.obj("sectionListRenderer")
+            ?.arr("contents")
+            ?: return emptyList()
+
+        for (section in sectionList) {
+            val sectionObj = section.obj() ?: continue
+            val gridItems = sectionObj.obj("gridRenderer")?.arr("items")
+            if (gridItems != null) {
+                for (item in gridItems) {
+                    item.obj()?.obj("musicTwoRowItemRenderer")?.let { renderer ->
+                        parseTwoRowAsCollection(renderer)?.let(collections::add)
+                    }
+                }
+            }
+            val shelfItems = sectionObj.obj("musicShelfRenderer")?.arr("contents")
+            if (shelfItems != null) {
+                for (item in shelfItems) {
+                    val itemObj = item.obj() ?: continue
+                    itemObj.obj("musicResponsiveListItemRenderer")?.let { renderer ->
+                        parseResponsiveItemAsCollection(renderer)?.let(collections::add)
+                    }
+                }
+            }
+        }
+        return collections
+    }
+
+    fun computeSapiSidHash(
+        cookie: String,
+        origin: String = "https://music.youtube.com",
+        timestampSeconds: Long = System.currentTimeMillis() / 1000L
+    ): String? {
+        val cookieMap = cookie.split(";")
+            .mapNotNull { part ->
+                val idx = part.indexOf('=')
+                if (idx <= 0) null
+                else part.substring(0, idx).trim() to part.substring(idx + 1).trim()
+            }
+            .toMap()
+
+        val sapisid = cookieMap["SAPISID"]
+            ?: cookieMap["__Secure-3PAPISID"]
+            ?: cookieMap["__Secure-1PAPISID"]
+            ?: return null
+
+        val input = "$timestampSeconds $sapisid $origin"
+        val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return "SAPISIDHASH ${timestampSeconds}_$hex"
     }
 
     private fun parseResponsiveItemAsTrack(

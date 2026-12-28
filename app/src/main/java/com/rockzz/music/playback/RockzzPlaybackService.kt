@@ -45,7 +45,7 @@ class RockzzPlaybackService : MediaSessionService() {
         super.onCreate()
 
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("com.google.android.apps.youtube.music/7.16.53 (Linux; U; Android 14) gzip")
+            .setUserAgent("com.google.ios.youtube/1.04 (RealityDevice17,1; U; CPU OS 26_6_0 like Mac OS X; en_US)")
             .setAllowCrossProtocolRedirects(true)
 
         val resolvingFactory = ResolvingDataSource.Factory(httpFactory) { dataSpec ->

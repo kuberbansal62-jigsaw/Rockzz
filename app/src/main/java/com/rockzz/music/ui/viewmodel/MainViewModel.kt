@@ -4,13 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rockzz.music.data.MusicRepository
 import com.rockzz.music.domain.model.EqualizerState
+import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.Track
+import com.rockzz.music.domain.model.YouTubeAccount
 import com.rockzz.music.playback.EqualizerManager
 import com.rockzz.music.playback.PlaybackController
 import com.rockzz.music.playback.PlaybackUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -30,6 +35,51 @@ class MainViewModel @Inject constructor(
 
     val recentTracks: StateFlow<List<Track>> = musicRepository.recentTracks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val account: StateFlow<YouTubeAccount> = musicRepository.account
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), YouTubeAccount())
+
+    private val _ytPlaylists = MutableStateFlow<List<MediaCollection>>(emptyList())
+    val ytPlaylists: StateFlow<List<MediaCollection>> = _ytPlaylists.asStateFlow()
+
+    private val _isLoadingYtPlaylists = MutableStateFlow(false)
+    val isLoadingYtPlaylists: StateFlow<Boolean> = _isLoadingYtPlaylists.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            musicRepository.account.collectLatest { acc ->
+                if (acc.isSignedIn) {
+                    refreshYouTubePlaylists()
+                } else {
+                    _ytPlaylists.value = emptyList()
+                }
+            }
+        }
+    }
+
+    fun signInWithCookie(cookie: String, onComplete: () -> Unit) {
+        viewModelScope.launch {
+            musicRepository.signInWithCookie(cookie)
+            onComplete()
+        }
+    }
+
+    fun signOut(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            musicRepository.signOut()
+            _ytPlaylists.value = emptyList()
+            onComplete()
+        }
+    }
+
+    fun refreshYouTubePlaylists() {
+        viewModelScope.launch {
+            _isLoadingYtPlaylists.value = true
+            musicRepository.getYouTubeLibraryPlaylists()
+                .onSuccess { list -> _ytPlaylists.value = list }
+            _isLoadingYtPlaylists.value = false
+        }
+    }
 
     fun playTrack(track: Track, queue: List<Track> = listOf(track)) =
         playbackController.playTrack(track, queue)

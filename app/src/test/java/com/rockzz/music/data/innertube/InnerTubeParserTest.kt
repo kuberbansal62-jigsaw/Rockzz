@@ -170,4 +170,53 @@ class InnerTubeParserTest {
         assertEquals(3_723_000L, InnerTubeParser.parseDurationMs("1:02:03"))
         assertEquals(0L, InnerTubeParser.parseDurationMs("invalid"))
     }
+
+    @Test
+    fun `computeSapiSidHash generates valid SHA-1 SAPISIDHASH`() {
+        val cookie = "SID=abc; SAPISID=test_sapisid_value; HSID=xyz"
+        val hash = InnerTubeParser.computeSapiSidHash(
+            cookie = cookie,
+            origin = "https://music.youtube.com",
+            timestampSeconds = 1700000000L
+        )
+        assertEquals(
+            "SAPISIDHASH 1700000000_03ec2c2bc483b1a755a1be799a9dde00f8482477",
+            hash
+        )
+    }
+
+    @Test
+    fun `parseAccountMenu extracts name handle and avatar`() {
+        val raw = """
+            {
+              "actions": [
+                {
+                  "openPopupAction": {
+                    "popup": {
+                      "multiPageMenuRenderer": {
+                        "header": {
+                          "activeAccountHeaderRenderer": {
+                            "accountName": { "runs": [{ "text": "Kuber" }] },
+                            "channelHandle": { "runs": [{ "text": "@kuber" }] },
+                            "accountPhoto": {
+                              "thumbnails": [{ "url": "https://yt3.ggpht.com/avatar.jpg" }]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val root = json.parseToJsonElement(raw).jsonObject
+        val account = InnerTubeParser.parseAccountMenu(root, "SAPISID=123")
+
+        assertEquals("Kuber", account?.name)
+        assertEquals("@kuber", account?.handle)
+        assertEquals("https://yt3.ggpht.com/avatar.jpg", account?.avatarUrl)
+        assertEquals("SAPISID=123", account?.cookie)
+    }
 }

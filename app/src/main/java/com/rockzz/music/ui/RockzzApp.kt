@@ -45,6 +45,8 @@ import com.rockzz.music.ui.screens.HomeScreen
 import com.rockzz.music.ui.screens.LibraryScreen
 import com.rockzz.music.ui.screens.NowPlayingScreen
 import com.rockzz.music.ui.screens.SearchScreen
+import com.rockzz.music.ui.screens.YouTubeSignInScreen
+import com.rockzz.music.ui.screens.clearWebViewCookies
 import com.rockzz.music.ui.viewmodel.CollectionViewModel
 import com.rockzz.music.ui.viewmodel.HomeViewModel
 import com.rockzz.music.ui.viewmodel.MainViewModel
@@ -72,9 +74,13 @@ fun RockzzAppRoot(
     val eqState by mainViewModel.equalizerState.collectAsStateWithLifecycle()
     val likedTracks by mainViewModel.likedTracks.collectAsStateWithLifecycle()
     val recentTracks by mainViewModel.recentTracks.collectAsStateWithLifecycle()
+    val account by mainViewModel.account.collectAsStateWithLifecycle()
+    val ytPlaylists by mainViewModel.ytPlaylists.collectAsStateWithLifecycle()
+    val isLoadingYtPlaylists by mainViewModel.isLoadingYtPlaylists.collectAsStateWithLifecycle()
 
     val likedIds = remember(likedTracks) { likedTracks.map { it.id }.toSet() }
     var showNowPlaying by remember { mutableStateOf(false) }
+    var showSignIn by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(playbackState.errorMessage) {
@@ -136,12 +142,25 @@ fun RockzzAppRoot(
                 composable(TopLevelRoute.HOME.route) {
                     val homeViewModel: HomeViewModel = hiltViewModel()
                     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+
+                    LaunchedEffect(account.isSignedIn) {
+                        homeViewModel.loadHome()
+                    }
+
                     HomeScreen(
                         uiState = homeState,
+                        account = account,
                         recentTracks = recentTracks,
                         currentTrackId = playbackState.currentTrack?.id,
                         likedTrackIds = likedIds,
                         onRefresh = homeViewModel::loadHome,
+                        onSignInClick = { showSignIn = true },
+                        onSignOutClick = {
+                            clearWebViewCookies()
+                            mainViewModel.signOut {
+                                homeViewModel.loadHome()
+                            }
+                        },
                         onPlayTrack = mainViewModel::playTrack,
                         onToggleLike = mainViewModel::toggleLike,
                         onPlayNext = mainViewModel::playNext,
@@ -170,9 +189,19 @@ fun RockzzAppRoot(
 
                 composable(TopLevelRoute.LIBRARY.route) {
                     LibraryScreen(
+                        account = account,
+                        ytPlaylists = ytPlaylists,
+                        isLoadingYtPlaylists = isLoadingYtPlaylists,
                         likedTracks = likedTracks,
                         recentTracks = recentTracks,
                         currentTrackId = playbackState.currentTrack?.id,
+                        onSignInClick = { showSignIn = true },
+                        onSignOutClick = {
+                            clearWebViewCookies()
+                            mainViewModel.signOut()
+                        },
+                        onRefreshYtPlaylists = mainViewModel::refreshYouTubePlaylists,
+                        onOpenCollection = { openCollection(it.id) },
                         onPlayTrack = mainViewModel::playTrack,
                         onToggleLike = mainViewModel::toggleLike,
                         onPlayNext = mainViewModel::playNext,
@@ -233,6 +262,21 @@ fun RockzzAppRoot(
                     navigateToTopLevel(TopLevelRoute.EQUALIZER.route)
                 },
                 onSelectQueueIndex = mainViewModel::skipToQueueIndex
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showSignIn,
+            enter = slideInVertically(initialOffsetY = { it }),
+            exit = slideOutVertically(targetOffsetY = { it })
+        ) {
+            YouTubeSignInScreen(
+                onClose = { showSignIn = false },
+                onSignedInCookie = { cookie ->
+                    mainViewModel.signInWithCookie(cookie) {
+                        showSignIn = false
+                    }
+                }
             )
         }
     }

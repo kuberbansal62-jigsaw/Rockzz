@@ -61,3 +61,14 @@ data class StreamInfo(
     val expiresAtEpochMs: Long,
     val userAgent: String = ""
 )
+
+@Serializable
+data class YouTubeAccount(
+    val name: String = "",
+    val handle: String = "",
+    val avatarUrl: String = "",
+    val cookie: String = ""
+) {
+    val isSignedIn: Boolean
+        get() = cookie.isNotBlank()
+}
