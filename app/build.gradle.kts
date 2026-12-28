@@ -15,8 +15,8 @@ android {
         applicationId = "com.rockzz.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.0.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.common)
     implementation(libs.media3.datasource)
+    implementation(libs.media3.datasource.okhttp)
 
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)

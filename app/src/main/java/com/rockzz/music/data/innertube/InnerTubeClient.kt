@@ -73,7 +73,7 @@ class InnerTubeClient @Inject constructor(
     private val visionOsProfile = ClientProfile(
         clientName = "VISIONOS",
         clientVersion = "1.04",
-        userAgent = "com.google.ios.youtube/1.04 (RealityDevice17,1; U; CPU OS 26_6_0 like Mac OS X; en_US)",
+        userAgent = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; ${Locale.getDefault().country.ifBlank { "US" }})",
         osName = "visionOS",
         osVersion = "26.6.0.23O770",
         deviceMake = "Apple",
@@ -296,37 +296,66 @@ class InnerTubeClient @Inject constructor(
         }
     }
 
-    suspend fun resolveAudioStream(videoId: String): Result<StreamInfo> {
+    suspend fun invalidateVisitorData() {
+        visitorMutex.withLock {
+            visitorCache.clear()
+        }
+    }
+
+    suspend fun resolveAudioStream(
+        videoId: String,
+        forceFreshVisitor: Boolean = false
+    ): Result<StreamInfo> {
+        if (forceFreshVisitor) {
+            invalidateVisitorData()
+        }
         var lastError: Throwable? = null
         for (profile in playerProfiles) {
-            val attempt = runCatching {
-                val visitorData = if (profile.needsVisitorData) {
-                    getOrFetchVisitorData(profile)
-                } else {
-                    null
-                }
-                val cpn = generateCpn()
-                val body = buildJsonObject {
-                    putContext(profile, visitorData = visitorData)
-                    put("videoId", videoId)
-                    put("cpn", cpn)
-                    put("contentCheckOk", true)
-                    put("racyCheckOk", true)
-                }
-                val url = "${profile.host}/player?prettyPrint=false&id=$videoId"
-                val root = postJson(url, profile, body)
-                InnerTubeParser.parsePlayerResponse(
-                    videoId = videoId,
-                    root = root,
-                    userAgent = profile.userAgent
-                ).getOrThrow()
-            }
+            val attempt = tryResolveWithProfile(profile, videoId, allowRetryWithFreshVisitor = !forceFreshVisitor)
             if (attempt.isSuccess) return attempt
             lastError = attempt.exceptionOrNull()
         }
         return Result.failure(
             lastError ?: IllegalStateException("Unable to resolve audio stream for $videoId")
         )
+    }
+
+    private suspend fun tryResolveWithProfile(
+        profile: ClientProfile,
+        videoId: String,
+        allowRetryWithFreshVisitor: Boolean
+    ): Result<StreamInfo> {
+        val attempt = runCatching {
+            val visitorData = if (profile.needsVisitorData) {
+                getOrFetchVisitorData(profile)
+            } else {
+                null
+            }
+            val cpn = generateCpn()
+            val body = buildJsonObject {
+                putContext(profile, visitorData = visitorData)
+                put("videoId", videoId)
+                put("cpn", cpn)
+                put("contentCheckOk", true)
+                put("racyCheckOk", true)
+            }
+            val tParam = generateTParameter()
+            val url = "${profile.host}/player?prettyPrint=false&t=$tParam&id=$videoId"
+            val root = postJson(url, profile, body, visitorId = visitorData)
+            InnerTubeParser.parsePlayerResponse(
+                videoId = videoId,
+                root = root,
+                userAgent = profile.userAgent,
+                clientName = profile.clientName
+            ).getOrThrow()
+        }
+        if (attempt.isSuccess) return attempt
+
+        if (allowRetryWithFreshVisitor && profile.needsVisitorData) {
+            visitorMutex.withLock { visitorCache.remove(profile.clientName) }
+            return tryResolveWithProfile(profile, videoId, allowRetryWithFreshVisitor = false)
+        }
+        return attempt
     }
 
     private suspend fun currentMusicAuth(): MusicAuth {
@@ -363,7 +392,8 @@ class InnerTubeClient @Inject constructor(
         url: String,
         profile: ClientProfile,
         payload: JsonObject,
-        auth: MusicAuth = MusicAuth()
+        auth: MusicAuth = MusicAuth(),
+        visitorId: String? = null
     ): JsonObject {
         val activeCookie = if (profile.host == MUSIC_BASE_URL) auth.cookie else null
         val activePageId = if (profile.host == MUSIC_BASE_URL) auth.pageId else null
@@ -377,6 +407,9 @@ class InnerTubeClient @Inject constructor(
             } else {
                 header("X-YouTube-Client-Name", clientNameId(profile.clientName))
                 header("X-YouTube-Client-Version", profile.clientVersion)
+            }
+            if (!visitorId.isNullOrBlank()) {
+                header("X-Goog-Visitor-Id", visitorId)
             }
             if (profile.host == MUSIC_BASE_URL) {
                 header(HttpHeaders.Origin, "https://music.youtube.com")
@@ -432,10 +465,14 @@ class InnerTubeClient @Inject constructor(
         }
     }
 
-    private fun generateCpn(): String {
+    private fun generateCpn(): String = randomToken(16)
+
+    private fun generateTParameter(): String = randomToken(12)
+
+    private fun randomToken(length: Int): String {
         val alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
-        return buildString(16) {
-            repeat(16) { append(alphabet[Random.nextInt(alphabet.length)]) }
+        return buildString(length) {
+            repeat(length) { append(alphabet[Random.nextInt(alphabet.length)]) }
         }
     }
 

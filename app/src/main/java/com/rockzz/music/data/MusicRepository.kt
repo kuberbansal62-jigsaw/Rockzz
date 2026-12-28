@@ -74,13 +74,24 @@ class MusicRepository @Inject constructor(
         accountPreferences.clearAccount()
     }
 
-    suspend fun resolveStream(videoId: String): Result<StreamInfo> {
-        val now = System.currentTimeMillis()
-        val cached = streamCache[videoId]
-        if (cached != null && cached.expiresAtEpochMs - 60_000L > now) {
-            return Result.success(cached)
+    suspend fun resolveStream(
+        videoId: String,
+        forceRefresh: Boolean = false
+    ): Result<StreamInfo> {
+        if (forceRefresh) {
+            streamCache.remove(videoId)
+            innerTubeClient.invalidateVisitorData()
+        } else {
+            val now = System.currentTimeMillis()
+            val cached = streamCache[videoId]
+            if (cached != null && cached.expiresAtEpochMs - 60_000L > now) {
+                return Result.success(cached)
+            }
         }
-        return innerTubeClient.resolveAudioStream(videoId).onSuccess { info ->
+        return innerTubeClient.resolveAudioStream(
+            videoId = videoId,
+            forceFreshVisitor = forceRefresh
+        ).onSuccess { info ->
             streamCache[videoId] = info
         }
     }

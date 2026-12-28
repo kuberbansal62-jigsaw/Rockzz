@@ -7,10 +7,12 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -25,7 +27,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.io.IOException
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -37,16 +43,21 @@ class RockzzPlaybackService : MediaSessionService() {
     @Inject
     lateinit var equalizerManager: EqualizerManager
 
+    @Inject
+    lateinit var okHttpClient: OkHttpClient
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var mediaSession: MediaSession? = null
+    private val retried403Ids: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+    private val lastClientByTrack = ConcurrentHashMap<String, String>()
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
 
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("com.google.ios.youtube/1.04 (RealityDevice17,1; U; CPU OS 26_6_0 like Mac OS X; en_US)")
-            .setAllowCrossProtocolRedirects(true)
+        // Share the exact same IPv4-first OkHttpClient as InnerTubeClient so
+        // /player and googlevideo.com always resolve on the same IP family.
+        val httpFactory = OkHttpDataSource.Factory(okHttpClient)
 
         val resolvingFactory = ResolvingDataSource.Factory(httpFactory) { dataSpec ->
             val uri = dataSpec.uri
@@ -59,6 +70,9 @@ class RockzzPlaybackService : MediaSessionService() {
                     throw e
                 } catch (e: Exception) {
                     throw IOException(e.message ?: "Failed to resolve stream for $videoId", e)
+                }
+                if (streamInfo.clientName.isNotBlank()) {
+                    lastClientByTrack[videoId] = streamInfo.clientName
                 }
                 val builder = dataSpec.buildUpon().setUri(Uri.parse(streamInfo.url))
                 if (streamInfo.userAgent.isNotBlank()) {
@@ -99,6 +113,35 @@ class RockzzPlaybackService : MediaSessionService() {
                     musicRepository.recordRecent(track)
                 }
             }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    val currentId = player.currentMediaItem?.mediaId
+                    if (!currentId.isNullOrBlank()) {
+                        retried403Ids.remove(currentId)
+                    }
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val httpErr = findHttpError(error)
+                val currentId = player.currentMediaItem?.mediaId
+                if (httpErr != null && httpErr.responseCode == 403 && !currentId.isNullOrBlank()) {
+                    if (retried403Ids.add(currentId)) {
+                        val resumePos = player.currentPosition.coerceAtLeast(0L)
+                        serviceScope.launch {
+                            musicRepository.resolveStream(currentId, forceRefresh = true)
+                            withContext(Dispatchers.Main) {
+                                if (player.currentMediaItem?.mediaId == currentId) {
+                                    player.seekTo(resumePos)
+                                    player.prepare()
+                                    player.play()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         })
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
@@ -114,6 +157,18 @@ class RockzzPlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(sessionActivity)
             .build()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun findHttpError(error: Throwable?): HttpDataSource.InvalidResponseCodeException? {
+        var cur: Throwable? = error
+        var depth = 0
+        while (cur != null && depth < 6) {
+            if (cur is HttpDataSource.InvalidResponseCodeException) return cur
+            cur = cur.cause
+            depth++
+        }
+        return null
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =

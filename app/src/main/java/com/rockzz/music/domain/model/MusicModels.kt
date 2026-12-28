@@ -62,7 +62,8 @@ data class StreamInfo(
     val mimeType: String,
     val bitrate: Int,
     val expiresAtEpochMs: Long,
-    val userAgent: String = ""
+    val userAgent: String = "",
+    val clientName: String = ""
 )
 
 @Serializable
