@@ -58,5 +58,6 @@ data class StreamInfo(
     val url: String,
     val mimeType: String,
     val bitrate: Int,
-    val expiresAtEpochMs: Long
+    val expiresAtEpochMs: Long,
+    val userAgent: String = ""
 )

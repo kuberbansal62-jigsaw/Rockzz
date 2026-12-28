@@ -60,7 +60,11 @@ class RockzzPlaybackService : MediaSessionService() {
                 } catch (e: Exception) {
                     throw IOException(e.message ?: "Failed to resolve stream for $videoId", e)
                 }
-                dataSpec.withUri(Uri.parse(streamInfo.url))
+                val builder = dataSpec.buildUpon().setUri(Uri.parse(streamInfo.url))
+                if (streamInfo.userAgent.isNotBlank()) {
+                    builder.setHttpRequestHeaders(mapOf("User-Agent" to streamInfo.userAgent))
+                }
+                builder.build()
             } else {
                 dataSpec
             }

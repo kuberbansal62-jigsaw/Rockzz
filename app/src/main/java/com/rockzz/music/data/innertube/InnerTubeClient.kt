@@ -46,27 +46,19 @@ class InnerTubeClient @Inject constructor(
 
     private val playerProfiles = listOf(
         ClientProfile(
-            clientName = "ANDROID_MUSIC",
-            clientVersion = "7.16.53",
-            userAgent = "com.google.android.apps.youtube.music/7.16.53 (Linux; U; Android 14) gzip",
-            osName = "Android",
-            osVersion = "14",
-            host = MUSIC_BASE_URL
-        ),
-        ClientProfile(
-            clientName = "IOS_MUSIC",
-            clientVersion = "7.16",
-            userAgent = "com.google.ios.youtubemusic/7.16 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
-            osName = "iOS",
-            osVersion = "17.5.1.21F90",
-            host = MUSIC_BASE_URL
-        ),
-        ClientProfile(
             clientName = "ANDROID_VR",
             clientVersion = "1.60.19",
             userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
             osName = "Android",
             osVersion = "12L",
+            host = YOUTUBE_BASE_URL
+        ),
+        ClientProfile(
+            clientName = "IOS",
+            clientVersion = "20.10.4",
+            userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X)",
+            osName = "iOS",
+            osVersion = "18.3.1.22D72",
             host = YOUTUBE_BASE_URL
         ),
         ClientProfile(
@@ -118,7 +110,11 @@ class InnerTubeClient @Inject constructor(
                     put("racyCheckOk", true)
                 }
                 val root = postJson("${profile.host}/player?prettyPrint=false", profile, body)
-                InnerTubeParser.parsePlayerResponse(videoId, root).getOrThrow()
+                InnerTubeParser.parsePlayerResponse(
+                    videoId = videoId,
+                    root = root,
+                    userAgent = profile.userAgent
+                ).getOrThrow()
             }
             if (attempt.isSuccess) return attempt
             lastError = attempt.exceptionOrNull()
@@ -170,6 +166,7 @@ class InnerTubeClient @Inject constructor(
         "WEB_REMIX" -> "67"
         "ANDROID_MUSIC" -> "21"
         "IOS_MUSIC" -> "26"
+        "IOS" -> "5"
         "ANDROID_VR" -> "28"
         "ANDROID" -> "3"
         else -> "1"

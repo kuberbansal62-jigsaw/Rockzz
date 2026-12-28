@@ -164,7 +164,8 @@ object InnerTubeParser {
     fun parsePlayerResponse(
         videoId: String,
         root: JsonObject,
-        nowEpochMs: Long = System.currentTimeMillis()
+        nowEpochMs: Long = System.currentTimeMillis(),
+        userAgent: String = ""
     ): Result<StreamInfo> {
         val playability = root.obj("playabilityStatus")
         val status = playability?.str("status")
@@ -205,7 +206,8 @@ object InnerTubeParser {
                 url = best.url,
                 mimeType = best.mimeType,
                 bitrate = best.bitrate,
-                expiresAtEpochMs = expiresAtMs
+                expiresAtEpochMs = expiresAtMs,
+                userAgent = userAgent
             )
         )
     }

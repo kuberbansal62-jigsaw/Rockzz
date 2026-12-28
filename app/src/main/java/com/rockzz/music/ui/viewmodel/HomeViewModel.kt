@@ -47,7 +47,8 @@ class HomeViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = err.message ?: "Failed to load YouTube Music feed"
+                            error = err.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "${err::class.simpleName ?: "NetworkError"}: Failed to load YouTube Music feed"
                         )
                     }
                 }
