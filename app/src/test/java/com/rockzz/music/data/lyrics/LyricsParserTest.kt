@@ -87,4 +87,17 @@ class LyricsParserTest {
         assertEquals("bright", lines[0].words[1].text)
         assertEquals(6_100L, lines[0].words[2].startMs)
     }
+
+    @Test
+    fun `computeSmoothCharCursor interpolates continuously within words`() {
+        val lines = LyricsParser.parseLrc(
+            "[00:05.00] <00:05.00>Hello <00:06.00>world"
+        )
+        val line = lines.first()
+
+        assertEquals(0f, LyricsParser.computeSmoothCharCursor(line, 4_500L), 0.01f)
+        assertEquals(2.5f, LyricsParser.computeSmoothCharCursor(line, 5_500L), 0.01f)
+        assertEquals(8.5f, LyricsParser.computeSmoothCharCursor(line, 6_210L), 0.01f)
+        assertEquals(line.text.length.toFloat(), LyricsParser.computeSmoothCharCursor(line, 9_000L), 0.01f)
+    }
 }

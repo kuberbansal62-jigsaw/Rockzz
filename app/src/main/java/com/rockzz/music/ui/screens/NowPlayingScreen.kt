@@ -65,9 +65,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -81,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -109,6 +113,8 @@ import com.rockzz.music.ui.theme.RockzzTertiary
 import com.rockzz.music.ui.theme.liquidGlass
 import com.rockzz.music.ui.viewmodel.LyricsUiState
 import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.floor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -194,10 +200,10 @@ fun NowPlayingScreen(
             ) { url ->
                 val bgModifier = Modifier
                     .fillMaxSize()
-                    .scale(if (showLyrics && playbackState.isPlaying) backdropScale else 1.04f)
+                    .scale(if (showLyrics && playbackState.isPlaying) backdropScale else 1.03f)
                     .let { base ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            base.blur(if (showLyrics) 14.dp else 56.dp)
+                        if (!showLyrics && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            base.blur(40.dp)
                         } else {
                             base
                         }
@@ -206,7 +212,7 @@ fun NowPlayingScreen(
                     model = url,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    alpha = if (showLyrics) 0.50f else 0.28f,
+                    alpha = if (showLyrics) 0.80f else 0.30f,
                     modifier = bgModifier
                 )
             }
@@ -218,9 +224,9 @@ fun NowPlayingScreen(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = if (showLyrics) 0.38f else 0.28f),
-                            Color.Black.copy(alpha = if (showLyrics) 0.56f else 0.45f),
-                            Color(0xFF06080E).copy(alpha = 0.86f)
+                            Color.Black.copy(alpha = if (showLyrics) 0.22f else 0.28f),
+                            Color.Black.copy(alpha = if (showLyrics) 0.34f else 0.45f),
+                            Color(0xFF06080E).copy(alpha = if (showLyrics) 0.78f else 0.86f)
                         )
                     )
                 )
@@ -320,6 +326,7 @@ fun NowPlayingScreen(
                         track = track,
                         lyricsState = lyricsState,
                         positionMs = displayPos,
+                        isPlaying = playbackState.isPlaying && !isScrubbing,
                         ambientColors = ambientColors,
                         backdropMode = lyricsBackdropMode,
                         onCycleBackdrop = {
@@ -711,16 +718,70 @@ fun NowPlayingScreen(
 }
 
 @Composable
+private fun rememberSmoothPlaybackPositionMs(
+    reportedPositionMs: Long,
+    isPlaying: Boolean
+): Long {
+    val latestReported by rememberUpdatedState(reportedPositionMs)
+    var smoothPosMs by remember { mutableLongStateOf(reportedPositionMs) }
+    var anchorPosMs by remember { mutableLongStateOf(reportedPositionMs) }
+    var anchorNanos by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(reportedPositionMs, isPlaying) {
+        val drift = abs(reportedPositionMs - smoothPosMs)
+        if (!isPlaying || drift > 180L) {
+            smoothPosMs = reportedPositionMs
+            anchorPosMs = reportedPositionMs
+            anchorNanos = 0L
+        }
+    }
+
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        anchorPosMs = smoothPosMs
+        anchorNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (anchorNanos == 0L) {
+                    anchorNanos = frameNanos
+                    return@withFrameNanos
+                }
+                val elapsedMs = ((frameNanos - anchorNanos) / 1_000_000L).coerceAtLeast(0L)
+                val projected = anchorPosMs + elapsedMs
+                val drift = latestReported - projected
+                if (abs(drift) > 220L) {
+                    // User seeked or player skipped
+                    anchorPosMs = latestReported
+                    anchorNanos = frameNanos
+                    smoothPosMs = latestReported
+                } else {
+                    // Gently phase-lock toward Media3's clock without ever jittering
+                    smoothPosMs = projected + (drift * 0.08f).toLong()
+                }
+            }
+        }
+    }
+
+    return smoothPosMs
+}
+
+@Composable
 private fun GlowySyncedLyricsSection(
     track: Track?,
     lyricsState: LyricsUiState,
     positionMs: Long,
+    isPlaying: Boolean,
     ambientColors: ArtworkAmbientColors,
     backdropMode: Int,
     onCycleBackdrop: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onRetry: () -> Unit
 ) {
+    val smoothPositionMs = rememberSmoothPlaybackPositionMs(
+        reportedPositionMs = positionMs,
+        isPlaying = isPlaying
+    )
+
     val lines = remember(lyricsState.result.lines, lyricsState.result.isSynced) {
         if (lyricsState.result.isSynced) {
             LyricsParser.distributeWordTimings(lyricsState.result.lines)
@@ -728,9 +789,9 @@ private fun GlowySyncedLyricsSection(
             lyricsState.result.lines
         }
     }
-    val activeIndex = remember(lines, positionMs, lyricsState.result.isSynced) {
+    val activeIndex = remember(lines, smoothPositionMs, lyricsState.result.isSynced) {
         if (lyricsState.result.isSynced) {
-            LyricsParser.findActiveLineIndex(lines, positionMs)
+            LyricsParser.findActiveLineIndex(lines, smoothPositionMs)
         } else {
             -1
         }
@@ -904,13 +965,13 @@ private fun GlowySyncedLyricsSection(
                                 MulticolorWordSyncedLine(
                                     line = line,
                                     lineIndex = index,
-                                    positionMs = positionMs
+                                    positionMs = smoothPositionMs
                                 )
                             } else {
                                 val textColor = when {
-                                    !lyricsState.result.isSynced -> Color.White.copy(alpha = 0.88f)
-                                    isPast -> Color.White.copy(alpha = 0.34f)
-                                    else -> Color.White.copy(alpha = 0.56f)
+                                    !lyricsState.result.isSynced -> Color.White.copy(alpha = 0.92f)
+                                    isPast -> Color.White.copy(alpha = 0.42f)
+                                    else -> Color.White.copy(alpha = 0.68f)
                                 }
                                 Text(
                                     text = line.text,
@@ -919,9 +980,9 @@ private fun GlowySyncedLyricsSection(
                                         lineHeight = 26.sp,
                                         fontWeight = FontWeight.Medium,
                                         shadow = Shadow(
-                                            color = Color.Black.copy(alpha = 0.65f),
+                                            color = Color.Black.copy(alpha = 0.85f),
                                             offset = Offset(0f, 2f),
-                                            blurRadius = 10f
+                                            blurRadius = 12f
                                         )
                                     ),
                                     color = textColor
@@ -942,50 +1003,62 @@ private fun MulticolorWordSyncedLine(
     positionMs: Long
 ) {
     val palette = LiquidPrismPalette
+    val charCursor = LyricsParser.computeSmoothCharCursor(line, positionMs)
+    val text = line.text
+    val waveHalfWidth = 2.4f
+    val colorCycleSpan = 7.5f
+
     val annotated = buildAnnotatedString {
-        line.words.forEachIndexed { wordIdx, word ->
-            val wordColor = palette[(lineIndex + wordIdx) % palette.size]
-            val isSinging = positionMs in word.startMs until word.endMs
-            val isSung = positionMs >= word.endMs
+        for (i in text.indices) {
+            val ch = text[i]
+            val delta = charCursor - i.toFloat()
 
-            val style = when {
-                isSinging -> SpanStyle(
-                    color = Color.White,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    shadow = Shadow(
-                        color = wordColor,
-                        offset = Offset.Zero,
-                        blurRadius = 34f
-                    )
-                )
-                isSung -> SpanStyle(
-                    color = wordColor,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    shadow = Shadow(
-                        color = wordColor.copy(alpha = 0.85f),
-                        offset = Offset.Zero,
-                        blurRadius = 18f
-                    )
-                )
-                else -> SpanStyle(
-                    color = Color.White.copy(alpha = 0.36f),
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    shadow = Shadow(
-                        color = Color.Black.copy(alpha = 0.55f),
-                        offset = Offset(0f, 2f),
-                        blurRadius = 8f
-                    )
-                )
-            }
+            // Continuous rainbow gradient flowing along the character stream
+            val rawPhase = ((lineIndex * 1.4f) + (i / colorCycleSpan)) % palette.size
+            val idx0 = floor(rawPhase).toInt().coerceIn(0, palette.lastIndex)
+            val idx1 = (idx0 + 1) % palette.size
+            val blend = rawPhase - idx0
+            val basePrismColor = lerp(palette[idx0], palette[idx1], blend)
 
-            withStyle(style) {
-                append(word.text)
+            // Smoothstep progress: 0 = unsung, 1 = fully sung behind wave head
+            val t = ((delta + waveHalfWidth) / (waveHalfWidth * 2f)).coerceIn(0f, 1f)
+            val smoothT = t * t * (3f - 2f * t)
+
+            // Bell-shaped glow crest right at the flowing wave front
+            val distFromHead = abs(delta)
+            val crest = (1f - (distFromHead / waveHalfWidth)).coerceIn(0f, 1f)
+            val smoothCrest = crest * crest * (3f - 2f * crest)
+
+            val unsungColor = Color.White.copy(alpha = 0.42f)
+            val sungColor = lerp(basePrismColor, Color.White, 0.10f)
+            val finalColor = lerp(
+                start = lerp(unsungColor, sungColor, smoothT),
+                stop = Color.White,
+                fraction = smoothCrest * 0.72f
+            )
+
+            val shadowColor = if (smoothT > 0.05f || smoothCrest > 0.05f) {
+                lerp(
+                    Color.Black.copy(alpha = 0.80f),
+                    basePrismColor.copy(alpha = 0.95f),
+                    (smoothT * 0.75f + smoothCrest * 0.65f).coerceIn(0f, 1f)
+                )
+            } else {
+                Color.Black.copy(alpha = 0.82f)
             }
-            if (wordIdx != line.words.lastIndex) {
-                append(" ")
+            val blur = 10f + smoothT * 8f + smoothCrest * 18f
+
+            withStyle(
+                SpanStyle(
+                    color = finalColor,
+                    shadow = Shadow(
+                        color = shadowColor,
+                        offset = if (smoothT > 0.15f || smoothCrest > 0.1f) Offset.Zero else Offset(0f, 2f),
+                        blurRadius = blur
+                    )
+                )
+            ) {
+                append(ch)
             }
         }
     }
@@ -994,7 +1067,8 @@ private fun MulticolorWordSyncedLine(
         text = annotated,
         style = MaterialTheme.typography.titleLarge.copy(
             fontSize = 24.sp,
-            lineHeight = 33.sp
+            lineHeight = 33.sp,
+            fontWeight = FontWeight.Bold
         )
     )
 }

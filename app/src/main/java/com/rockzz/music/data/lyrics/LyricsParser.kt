@@ -140,6 +140,39 @@ object LyricsParser {
         return active
     }
 
+    /**
+     * Maps playback position continuously into character index space (0f..line.text.length)
+     * using each word's exact timing range so the glow wave flows smoothly character-by-character
+     * in lockstep with vocal pacing across both single-line and wrapped lyrics.
+     */
+    fun computeSmoothCharCursor(line: LyricLine, positionMs: Long): Float {
+        val totalChars = line.text.length.toFloat()
+        if (line.text.isEmpty()) return 0f
+        if (line.words.isEmpty()) {
+            return if (positionMs >= line.timeMs) totalChars else 0f
+        }
+        if (positionMs <= line.words.first().startMs) return 0f
+        if (positionMs >= line.words.last().endMs) return totalChars
+
+        var searchFrom = 0
+        for (word in line.words) {
+            val wordStartIdx = line.text.indexOf(word.text, startIndex = searchFrom)
+                .takeIf { it >= 0 } ?: searchFrom
+            val wordEndIdx = (wordStartIdx + word.text.length).coerceAtMost(line.text.length)
+            searchFrom = (wordEndIdx + 1).coerceAtMost(line.text.length)
+
+            if (positionMs < word.startMs) {
+                return wordStartIdx.toFloat()
+            }
+            if (positionMs <= word.endMs) {
+                val dur = (word.endMs - word.startMs).coerceAtLeast(1L).toFloat()
+                val frac = ((positionMs - word.startMs).toFloat() / dur).coerceIn(0f, 1f)
+                return wordStartIdx + frac * (wordEndIdx - wordStartIdx)
+            }
+        }
+        return totalChars
+    }
+
     fun cleanTitle(title: String): String {
         return title
             .replace(Regex("\\((official|lyric|audio|video|hd|4k|visualizer)[^)]*\\)", RegexOption.IGNORE_CASE), "")
