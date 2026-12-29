@@ -55,12 +55,25 @@ import com.rockzz.music.domain.model.YouTubeProfileOption
 import com.rockzz.music.ui.components.ArtworkImage
 import com.rockzz.music.ui.components.CollectionCard
 import com.rockzz.music.ui.components.TrackRow
+import com.rockzz.music.ui.theme.LiquidFilterPill
 import com.rockzz.music.ui.theme.LiquidGlassCard
+import com.rockzz.music.ui.theme.LiquidPrismPalette
 import com.rockzz.music.ui.theme.LiquidShimmerBox
 import com.rockzz.music.ui.theme.RockzzMint
 import com.rockzz.music.ui.theme.RockzzTertiary
 import com.rockzz.music.ui.theme.liquidGlass
 import com.rockzz.music.ui.viewmodel.HomeUiState
+
+private val EXPLORE_VIBES = listOf(
+    "Lo-Fi Beats",
+    "Top Hits",
+    "Workout",
+    "Chill Vibes",
+    "Rock Classics",
+    "Electronic",
+    "Acoustic",
+    "Late Night Drive"
+)
 
 @Composable
 fun HomeScreen(
@@ -79,6 +92,7 @@ fun HomeScreen(
     onPlayNext: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
     onOpenCollection: (MediaCollection) -> Unit,
+    onExploreVibe: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     downloadStateFor: (String) -> DownloadState = { DownloadState.NotDownloaded },
     onDownloadTrack: (Track) -> Unit = {},
@@ -183,6 +197,22 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(bottom = 10.dp)
+        ) {
+            items(EXPLORE_VIBES.size) { idx ->
+                val vibe = EXPLORE_VIBES[idx]
+                LiquidFilterPill(
+                    label = vibe,
+                    selected = false,
+                    accentColor = LiquidPrismPalette[idx % LiquidPrismPalette.size],
+                    onClick = { onExploreVibe(vibe) }
+                )
             }
         }
 

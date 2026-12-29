@@ -56,4 +56,35 @@ class LyricsParserTest {
         assertFalse(res.isSynced)
         assertTrue(res.lines.size == 2)
     }
+
+    @Test
+    fun `parseLrc generates proportional word timings for line-synced lyrics`() {
+        val lines = LyricsParser.parseLrc(
+            """
+            [00:10.00] I am flying high
+            [00:14.00] Next line here
+            """.trimIndent()
+        )
+
+        val words = lines[0].words
+        assertEquals(4, words.size)
+        assertEquals(10_000L, words.first().startMs)
+        assertEquals(14_000L, words.last().endMs)
+        assertTrue(words[2].endMs - words[2].startMs > words[0].endMs - words[0].startMs)
+    }
+
+    @Test
+    fun `parseLrc parses explicit enhanced word timestamps`() {
+        val lines = LyricsParser.parseLrc(
+            "[00:05.00] <00:05.00>Hello <00:05.45>bright <00:06.10>world"
+        )
+
+        assertEquals(1, lines.size)
+        assertEquals("Hello bright world", lines[0].text)
+        assertEquals(3, lines[0].words.size)
+        assertEquals(5_000L, lines[0].words[0].startMs)
+        assertEquals(5_450L, lines[0].words[0].endMs)
+        assertEquals("bright", lines[0].words[1].text)
+        assertEquals(6_100L, lines[0].words[2].startMs)
+    }
 }

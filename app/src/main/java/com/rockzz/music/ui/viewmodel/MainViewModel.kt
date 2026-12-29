@@ -32,6 +32,7 @@ data class LyricsUiState(
     val trackId: String? = null,
     val isLoading: Boolean = false,
     val result: LyricsResult = LyricsResult(),
+    val artistImageUrl: String = "",
     val error: String? = null
 )
 
@@ -85,6 +86,19 @@ class MainViewModel @Inject constructor(
 
     private val _lyricsState = MutableStateFlow(LyricsUiState())
     val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
+
+    private val _pendingSearchQuery = MutableStateFlow<String?>(null)
+    val pendingSearchQuery: StateFlow<String?> = _pendingSearchQuery.asStateFlow()
+
+    fun requestSearch(query: String) {
+        _pendingSearchQuery.value = query
+    }
+
+    fun consumePendingSearch(): String? {
+        val current = _pendingSearchQuery.value
+        _pendingSearchQuery.value = null
+        return current
+    }
 
     init {
         viewModelScope.launch {
@@ -142,16 +156,23 @@ class MainViewModel @Inject constructor(
 
     private suspend fun loadLyricsForTrack(track: Track) {
         _lyricsState.value = LyricsUiState(trackId = track.id, isLoading = true)
+        viewModelScope.launch {
+            val artistImg = runCatching { musicRepository.getArtistImageUrl(track.artist) }.getOrDefault("")
+            if (_lyricsState.value.trackId == track.id && artistImg.isNotBlank()) {
+                _lyricsState.value = _lyricsState.value.copy(artistImageUrl = artistImg)
+            }
+        }
         lyricsRepository.getLyrics(track)
             .onSuccess { res ->
-                _lyricsState.value = LyricsUiState(
+                _lyricsState.value = _lyricsState.value.copy(
                     trackId = track.id,
                     isLoading = false,
-                    result = res
+                    result = res,
+                    error = null
                 )
             }
             .onFailure { err ->
-                _lyricsState.value = LyricsUiState(
+                _lyricsState.value = _lyricsState.value.copy(
                     trackId = track.id,
                     isLoading = false,
                     error = err.message ?: "Unable to fetch lyrics"

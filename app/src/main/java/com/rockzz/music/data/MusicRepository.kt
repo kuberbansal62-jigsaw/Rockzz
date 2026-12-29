@@ -3,7 +3,9 @@ package com.rockzz.music.data
 import com.rockzz.music.data.innertube.InnerTubeClient
 import com.rockzz.music.data.local.AccountPreferences
 import com.rockzz.music.data.local.LibraryPreferences
+import com.rockzz.music.data.lyrics.LyricsParser
 import com.rockzz.music.domain.model.CollectionDetail
+import com.rockzz.music.domain.model.CollectionType
 import com.rockzz.music.domain.model.HomeSection
 import com.rockzz.music.domain.model.MediaCollection
 import com.rockzz.music.domain.model.SearchFilter
@@ -24,6 +26,7 @@ class MusicRepository @Inject constructor(
     private val accountPreferences: AccountPreferences
 ) {
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
+    private val artistImageCache = ConcurrentHashMap<String, String>()
 
     val likedTracks: Flow<List<Track>> = libraryPreferences.likedTracks
     val recentTracks: Flow<List<Track>> = libraryPreferences.recentTracks
@@ -37,6 +40,23 @@ class MusicRepository @Inject constructor(
 
     suspend fun getCollectionDetail(browseId: String): Result<CollectionDetail> =
         innerTubeClient.fetchCollectionDetail(browseId)
+
+    suspend fun getArtistImageUrl(artistName: String): String {
+        val clean = LyricsParser.cleanArtist(artistName)
+        if (clean.isBlank() || clean.equals("Unknown Artist", ignoreCase = true)) return ""
+        artistImageCache[clean]?.let { return it }
+        val url = innerTubeClient.search(clean, SearchFilter.ARTISTS)
+            .getOrNull()
+            ?.collections
+            ?.firstOrNull { it.type == CollectionType.ARTIST && it.thumbnailUrl.isNotBlank() }
+            ?.thumbnailUrl
+            ?.replace(Regex("=w\\d+-h\\d+"), "=w1080-h1080")
+            .orEmpty()
+        if (url.isNotBlank()) {
+            artistImageCache[clean] = url
+        }
+        return url
+    }
 
     suspend fun getYouTubeLibraryPlaylists(): Result<List<MediaCollection>> =
         innerTubeClient.fetchLibraryPlaylists()

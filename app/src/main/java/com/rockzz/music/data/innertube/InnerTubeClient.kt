@@ -1,6 +1,7 @@
 package com.rockzz.music.data.innertube
 
 import com.rockzz.music.data.local.AccountPreferences
+import com.rockzz.music.data.lyrics.LyricsParser
 import com.rockzz.music.domain.model.CollectionDetail
 import com.rockzz.music.domain.model.CollectionType
 import com.rockzz.music.domain.model.HomeSection
@@ -263,7 +264,11 @@ class InnerTubeClient @Inject constructor(
                 if (text.isBlank()) null else LyricLine(timeMs = startMs, text = text)
             }
             if (lines.isNotEmpty()) {
-                return LyricsResult(lines = lines, isSynced = true, source = "YouTube Music")
+                return LyricsResult(
+                    lines = LyricsParser.distributeWordTimings(lines),
+                    isSynced = true,
+                    source = "YouTube Music"
+                )
             }
         }
 

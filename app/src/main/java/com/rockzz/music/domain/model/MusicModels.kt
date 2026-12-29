@@ -87,9 +87,17 @@ data class YouTubeProfileOption(
 )
 
 @Serializable
+data class LyricWord(
+    val startMs: Long,
+    val endMs: Long,
+    val text: String
+)
+
+@Serializable
 data class LyricLine(
     val timeMs: Long,
-    val text: String
+    val text: String,
+    val words: List<LyricWord> = emptyList()
 )
 
 @Serializable

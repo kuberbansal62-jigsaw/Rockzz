@@ -2,7 +2,13 @@ package com.rockzz.music.ui.screens
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,15 +82,19 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
 import com.rockzz.music.data.lyrics.LyricsParser
 import com.rockzz.music.domain.model.DownloadState
+import com.rockzz.music.domain.model.LyricLine
 import com.rockzz.music.domain.model.Track
 import com.rockzz.music.playback.PlaybackUiState
 import com.rockzz.music.ui.components.ArtworkImage
@@ -92,11 +102,13 @@ import com.rockzz.music.ui.components.formatDuration
 import com.rockzz.music.ui.theme.ArtworkAmbientColors
 import com.rockzz.music.ui.theme.LiquidGlassCard
 import com.rockzz.music.ui.theme.LiquidMeshBackground
+import com.rockzz.music.ui.theme.LiquidPrismPalette
 import com.rockzz.music.ui.theme.RockzzAmber
 import com.rockzz.music.ui.theme.RockzzMint
 import com.rockzz.music.ui.theme.RockzzTertiary
 import com.rockzz.music.ui.theme.liquidGlass
 import com.rockzz.music.ui.viewmodel.LyricsUiState
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,6 +136,37 @@ fun NowPlayingScreen(
     val track = playbackState.currentTrack
     var showQueueSheet by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
+    var lyricsBackdropMode by remember { mutableStateOf(0) } // 0 = Mix, 1 = Cover, 2 = Artist
+    var autoShowArtist by remember { mutableStateOf(false) }
+
+    val hasArtistPhoto = lyricsState.artistImageUrl.isNotBlank()
+    LaunchedEffect(showLyrics, hasArtistPhoto, lyricsBackdropMode) {
+        if (showLyrics && hasArtistPhoto && lyricsBackdropMode == 0) {
+            while (true) {
+                delay(9_000L)
+                autoShowArtist = !autoShowArtist
+            }
+        } else {
+            autoShowArtist = lyricsBackdropMode == 2 && hasArtistPhoto
+        }
+    }
+
+    val activeBackdropUrl = when {
+        showLyrics && hasArtistPhoto && (lyricsBackdropMode == 2 || (lyricsBackdropMode == 0 && autoShowArtist)) ->
+            lyricsState.artistImageUrl
+        else -> track?.thumbnailUrl.orEmpty()
+    }
+
+    val kenBurnsTransition = rememberInfiniteTransition(label = "lyricsBackdropZoom")
+    val backdropScale by kenBurnsTransition.animateFloat(
+        initialValue = 1.04f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 14_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "backdropScale"
+    )
 
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionMs by remember { mutableFloatStateOf(0f) }
@@ -143,16 +186,30 @@ fun NowPlayingScreen(
             secondaryGlow = ambientColors.secondary
         )
 
-        if (!track?.thumbnailUrl.isNullOrBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            AsyncImage(
-                model = track?.thumbnailUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alpha = if (showLyrics) 0.22f else 0.28f,
-                modifier = Modifier
+        if (activeBackdropUrl.isNotBlank()) {
+            Crossfade(
+                targetState = activeBackdropUrl,
+                animationSpec = tween(1_600),
+                label = "lyricsBgCrossfade"
+            ) { url ->
+                val bgModifier = Modifier
                     .fillMaxSize()
-                    .blur(58.dp)
-            )
+                    .scale(if (showLyrics && playbackState.isPlaying) backdropScale else 1.04f)
+                    .let { base ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            base.blur(if (showLyrics) 14.dp else 56.dp)
+                        } else {
+                            base
+                        }
+                    }
+                AsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = if (showLyrics) 0.50f else 0.28f,
+                    modifier = bgModifier
+                )
+            }
         }
 
         Box(
@@ -161,9 +218,9 @@ fun NowPlayingScreen(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.28f),
+                            Color.Black.copy(alpha = if (showLyrics) 0.38f else 0.28f),
                             Color.Black.copy(alpha = if (showLyrics) 0.56f else 0.45f),
-                            Color(0xFF06080E).copy(alpha = 0.88f)
+                            Color(0xFF06080E).copy(alpha = 0.86f)
                         )
                     )
                 )
@@ -264,6 +321,10 @@ fun NowPlayingScreen(
                         lyricsState = lyricsState,
                         positionMs = displayPos,
                         ambientColors = ambientColors,
+                        backdropMode = lyricsBackdropMode,
+                        onCycleBackdrop = {
+                            lyricsBackdropMode = if (hasArtistPhoto) (lyricsBackdropMode + 1) % 3 else 1
+                        },
                         onSeekTo = onSeekTo,
                         onRetry = onRetryLyrics
                     )
@@ -655,10 +716,18 @@ private fun GlowySyncedLyricsSection(
     lyricsState: LyricsUiState,
     positionMs: Long,
     ambientColors: ArtworkAmbientColors,
+    backdropMode: Int,
+    onCycleBackdrop: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onRetry: () -> Unit
 ) {
-    val lines = lyricsState.result.lines
+    val lines = remember(lyricsState.result.lines, lyricsState.result.isSynced) {
+        if (lyricsState.result.isSynced) {
+            LyricsParser.distributeWordTimings(lyricsState.result.lines)
+        } else {
+            lyricsState.result.lines
+        }
+    }
     val activeIndex = remember(lines, positionMs, lyricsState.result.isSynced) {
         if (lyricsState.result.isSynced) {
             LyricsParser.findActiveLineIndex(lines, positionMs)
@@ -684,7 +753,7 @@ private fun GlowySyncedLyricsSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlass(shape = RoundedCornerShape(18.dp), accent = ambientColors.primary, fillAlpha = 0.50f)
+                    .liquidGlass(shape = RoundedCornerShape(18.dp), accent = ambientColors.primary, fillAlpha = 0.56f)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -710,19 +779,38 @@ private fun GlowySyncedLyricsSection(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (lyricsState.artistImageUrl.isNotBlank()) {
+                    val modeLabel = when (backdropMode) {
+                        1 -> "Cover"
+                        2 -> "Artist"
+                        else -> "Mix BG"
+                    }
+                    Text(
+                        text = modeLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                            .clickable(onClick = onCycleBackdrop)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
                 if (lyricsState.result.lines.isNotEmpty()) {
                     val badgeText = if (lyricsState.result.isSynced) {
-                        "Synced"
+                        "Word Sync"
                     } else {
                         "Plain"
                     }
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.tertiary,
+                        color = RockzzTertiary,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f))
+                            .background(RockzzTertiary.copy(alpha = 0.18f))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -775,8 +863,8 @@ private fun GlowySyncedLyricsSection(
             else -> {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(vertical = 36.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 42.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
@@ -797,69 +885,116 @@ private fun GlowySyncedLyricsSection(
                         val isActive = index == activeIndex
                         val isPast = activeIndex >= 0 && index < activeIndex
                         val scale by animateFloatAsState(
-                            targetValue = if (isActive) 1.04f else 0.96f,
+                            targetValue = if (isActive) 1.05f else 0.96f,
                             animationSpec = tween(220),
                             label = "lyricScale_$index"
                         )
-                        val textColor = when {
-                            isActive -> Color.White
-                            !lyricsState.result.isSynced -> Color.White.copy(alpha = 0.86f)
-                            isPast -> Color.White.copy(alpha = 0.34f)
-                            else -> Color.White.copy(alpha = 0.56f)
-                        }
 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .scale(scale)
-                                .clip(RoundedCornerShape(16.dp))
-                                .then(
-                                    if (isActive) {
-                                        Modifier
-                                            .background(
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        ambientColors.primary.copy(alpha = 0.28f),
-                                                        ambientColors.secondary.copy(alpha = 0.18f)
-                                                    )
-                                                )
-                                            )
-                                            .border(
-                                                1.dp,
-                                                Color.White.copy(alpha = 0.25f),
-                                                RoundedCornerShape(16.dp)
-                                            )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable(enabled = lyricsState.result.isSynced && line.timeMs >= 0L) {
                                     onSeekTo(line.timeMs)
                                 }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text(
-                                text = line.text,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = if (isActive) 22.sp else 18.sp,
-                                    lineHeight = if (isActive) 29.sp else 25.sp,
-                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                    shadow = if (isActive) {
-                                        Shadow(
-                                            color = ambientColors.primary.copy(alpha = 0.95f),
-                                            offset = Offset.Zero,
-                                            blurRadius = 28f
+                            if (isActive && lyricsState.result.isSynced && line.words.isNotEmpty()) {
+                                MulticolorWordSyncedLine(
+                                    line = line,
+                                    lineIndex = index,
+                                    positionMs = positionMs
+                                )
+                            } else {
+                                val textColor = when {
+                                    !lyricsState.result.isSynced -> Color.White.copy(alpha = 0.88f)
+                                    isPast -> Color.White.copy(alpha = 0.34f)
+                                    else -> Color.White.copy(alpha = 0.56f)
+                                }
+                                Text(
+                                    text = line.text,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontSize = 19.sp,
+                                        lineHeight = 26.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        shadow = Shadow(
+                                            color = Color.Black.copy(alpha = 0.65f),
+                                            offset = Offset(0f, 2f),
+                                            blurRadius = 10f
                                         )
-                                    } else {
-                                        Shadow.None
-                                    }
-                                ),
-                                color = textColor
-                            )
+                                    ),
+                                    color = textColor
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun MulticolorWordSyncedLine(
+    line: LyricLine,
+    lineIndex: Int,
+    positionMs: Long
+) {
+    val palette = LiquidPrismPalette
+    val annotated = buildAnnotatedString {
+        line.words.forEachIndexed { wordIdx, word ->
+            val wordColor = palette[(lineIndex + wordIdx) % palette.size]
+            val isSinging = positionMs in word.startMs until word.endMs
+            val isSung = positionMs >= word.endMs
+
+            val style = when {
+                isSinging -> SpanStyle(
+                    color = Color.White,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    shadow = Shadow(
+                        color = wordColor,
+                        offset = Offset.Zero,
+                        blurRadius = 34f
+                    )
+                )
+                isSung -> SpanStyle(
+                    color = wordColor,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    shadow = Shadow(
+                        color = wordColor.copy(alpha = 0.85f),
+                        offset = Offset.Zero,
+                        blurRadius = 18f
+                    )
+                )
+                else -> SpanStyle(
+                    color = Color.White.copy(alpha = 0.36f),
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.55f),
+                        offset = Offset(0f, 2f),
+                        blurRadius = 8f
+                    )
+                )
+            }
+
+            withStyle(style) {
+                append(word.text)
+            }
+            if (wordIdx != line.words.lastIndex) {
+                append(" ")
+            }
+        }
+    }
+
+    Text(
+        text = annotated,
+        style = MaterialTheme.typography.titleLarge.copy(
+            fontSize = 24.sp,
+            lineHeight = 33.sp
+        )
+    )
 }

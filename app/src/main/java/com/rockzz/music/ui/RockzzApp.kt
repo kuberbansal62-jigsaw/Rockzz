@@ -213,6 +213,10 @@ fun RockzzAppRoot(
                         onPlayNext = mainViewModel::playNext,
                         onAddToQueue = mainViewModel::addToQueue,
                         onOpenCollection = { openCollection(it.id) },
+                        onExploreVibe = { vibe ->
+                            mainViewModel.requestSearch(vibe)
+                            navigateToTopLevel(TopLevelRoute.SEARCH.route)
+                        },
                         downloadStateFor = ::downloadStateOf,
                         onDownloadTrack = mainViewModel::downloadTrack,
                         onRemoveDownload = mainViewModel::deleteDownload
@@ -222,12 +226,27 @@ fun RockzzAppRoot(
                 composable(TopLevelRoute.SEARCH.route) {
                     val searchViewModel: SearchViewModel = hiltViewModel()
                     val searchState by searchViewModel.uiState.collectAsStateWithLifecycle()
+                    val recentSearches by searchViewModel.recentSearches.collectAsStateWithLifecycle()
+                    val pendingQuery by mainViewModel.pendingSearchQuery.collectAsStateWithLifecycle()
+
+                    LaunchedEffect(pendingQuery) {
+                        val query = mainViewModel.consumePendingSearch()
+                        if (!query.isNullOrBlank()) {
+                            searchViewModel.searchImmediately(query)
+                        }
+                    }
+
                     SearchScreen(
                         uiState = searchState,
+                        recentSearches = recentSearches,
                         currentTrackId = playbackState.currentTrack?.id,
                         likedTrackIds = likedIds,
                         onQueryChange = searchViewModel::onQueryChange,
                         onSearch = searchViewModel::performSearch,
+                        onSelectRecentSearch = searchViewModel::searchImmediately,
+                        onRemoveRecentSearch = searchViewModel::removeRecentSearch,
+                        onClearRecentSearches = searchViewModel::clearRecentSearches,
+                        onSaveSearch = searchViewModel::saveCurrentQueryToHistory,
                         onSelectFilter = searchViewModel::selectFilter,
                         onPlayTrack = mainViewModel::playTrack,
                         onToggleLike = mainViewModel::toggleLike,
