@@ -110,14 +110,15 @@ fun TrackRow(
     modifier: Modifier = Modifier,
     downloadState: DownloadState = DownloadState.NotDownloaded,
     onDownloadClick: (() -> Unit)? = null,
-    onRemoveDownload: (() -> Unit)? = null
+    onRemoveDownload: (() -> Unit)? = null,
+    horizontalPadding: Dp = 12.dp
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
     val rowModifier = if (isPlaying) {
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .padding(horizontal = horizontalPadding, vertical = 3.dp)
             .liquidGlass(
                 shape = RoundedCornerShape(18.dp),
                 accent = MaterialTheme.colorScheme.primary,
@@ -128,7 +129,7 @@ fun TrackRow(
     } else {
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .padding(horizontal = horizontalPadding, vertical = 2.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp)

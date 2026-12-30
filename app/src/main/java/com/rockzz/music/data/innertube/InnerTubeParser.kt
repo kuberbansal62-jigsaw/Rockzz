@@ -592,7 +592,9 @@ object InnerTubeParser {
             pageType == "MUSIC_PAGE_TYPE_ARTIST" || browseId.startsWith("UC") ||
                 subtitle.startsWith("Artist", ignoreCase = true) -> CollectionType.ARTIST
             pageType == "MUSIC_PAGE_TYPE_ALBUM" || browseId.startsWith("MPRE") ||
-                subtitle.contains("Album", ignoreCase = true) -> CollectionType.ALBUM
+                subtitle.contains("Album", ignoreCase = true) ||
+                subtitle.contains("Single", ignoreCase = true) ||
+                Regex("\\bEP\\b", RegexOption.IGNORE_CASE).containsMatchIn(subtitle) -> CollectionType.ALBUM
             else -> CollectionType.PLAYLIST
         }
     }
